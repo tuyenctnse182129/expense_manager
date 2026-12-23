@@ -1,0 +1,272 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_text_styles.dart';
+import '../../../../core/utils/currency_input_formatter.dart';
+import '../../../../core/utils/expense_category.dart';
+import '../../../budget/presentation/controllers/budget_controller.dart';
+import '../../../../data/repositories/budget_repository.dart';
+
+class AddExpenseBottomSheet extends ConsumerStatefulWidget {
+  final int cycleId;
+  final DateTime initialDate;
+
+  const AddExpenseBottomSheet({
+    super.key,
+    required this.cycleId,
+    required this.initialDate,
+  });
+
+  @override
+  ConsumerState<AddExpenseBottomSheet> createState() =>
+      _AddExpenseBottomSheetState();
+}
+
+class _AddExpenseBottomSheetState extends ConsumerState<AddExpenseBottomSheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _amountController = TextEditingController();
+  final _noteController = TextEditingController();
+  late DateTime _selectedDate;
+  String _selectedCategoryKey = 'drink';
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDate = widget.initialDate;
+    _noteController.text = ExpenseCategory.getLabel(_selectedCategoryKey);
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _selectDate(BuildContext context) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+    );
+    if (picked != null) {
+      setState(() {
+        _selectedDate = picked;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+        left: 20,
+        right: 20,
+        top: 24,
+      ),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Thêm chi tiêu', style: AppTextStyles.titleLarge),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              // Amount Input
+              TextFormField(
+                controller: _amountController,
+                keyboardType: TextInputType.number,
+                autofocus: true,
+                inputFormatters: [CurrencyInputFormatter()],
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primary,
+                ),
+                decoration: InputDecoration(
+                  hintText: '0 đ',
+                  filled: true,
+                  fillColor: AppColors.background,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 18,
+                  ),
+                ),
+                validator: (value) => value == null || value.isEmpty
+                    ? 'Vui lòng nhập số tiền'
+                    : null,
+              ),
+              const SizedBox(height: 16),
+              // Category Suggestions Dropdown with emojis
+              DropdownButtonFormField<String>(
+                initialValue: _selectedCategoryKey,
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: AppColors.background,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                ),
+                items: ExpenseCategory.values.map((cat) {
+                  return DropdownMenuItem(
+                    value: cat.key,
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: cat.color.withValues(alpha: 0.2),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            cat.emoji,
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(cat.label, style: AppTextStyles.bodyLarge),
+                      ],
+                    ),
+                  );
+                }).toList(),
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() {
+                      _selectedCategoryKey = val;
+                      _noteController.text = ExpenseCategory.getLabel(val);
+                    });
+                  }
+                },
+              ),
+              const SizedBox(height: 16),
+              // Note Input
+              TextFormField(
+                controller: _noteController,
+                decoration: InputDecoration(
+                  hintText: 'Ghi chú',
+                  filled: true,
+                  fillColor: AppColors.background,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 18,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Date Picker
+              InkWell(
+                onTap: () => _selectDate(context),
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Ngày chi tiêu',
+                        style: AppTextStyles.bodyMedium,
+                      ),
+                      Text(
+                        DateFormat('dd/MM/yyyy').format(_selectedDate),
+                        style: AppTextStyles.titleMedium,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              // Submit Button
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    if (_formKey.currentState!.validate()) {
+                      final amount = CurrencyInputFormatter.parse(
+                        _amountController.text,
+                      );
+                      if (amount <= 0) return;
+
+                      final repo = ref.read(budgetRepositoryProvider);
+                      await repo.addExpense(
+                        cycleId: widget.cycleId,
+                        date: _selectedDate,
+                        amount: amount,
+                        note: _noteController.text.trim().isEmpty
+                            ? null
+                            : _noteController.text.trim(),
+                        categoryKey: _selectedCategoryKey,
+                      );
+
+                      ref.invalidate(activeBudgetCycleProvider);
+                      ref.invalidate(allBudgetCyclesProvider);
+                      ref.invalidate(currentOrSelectedBudgetCycleProvider);
+                      ref.invalidate(dailyBudgetsProvider(widget.cycleId));
+                      ref.invalidate(cycleExpensesProvider(widget.cycleId));
+                      ref.invalidate(historyFeedProvider(widget.cycleId));
+
+                      if (context.mounted) {
+                        Navigator.pop(context);
+                      }
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: const Text(
+                    'Thêm chi tiêu',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
