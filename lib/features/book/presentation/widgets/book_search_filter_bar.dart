@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:expense_manager/features/book/presentation/controllers/book_controller.dart';
-import 'package:expense_manager/features/book/presentation/theme/book_colors.dart';
+import '../controllers/book_controller.dart';
+import '../theme/book_colors.dart';
 
 class BookSearchFilterBar extends ConsumerStatefulWidget {
   const BookSearchFilterBar({super.key});
@@ -13,7 +13,7 @@ class BookSearchFilterBar extends ConsumerStatefulWidget {
 }
 
 class _BookSearchFilterBarState extends ConsumerState<BookSearchFilterBar> {
-  late TextEditingController _searchController;
+  late final TextEditingController _searchController;
 
   @override
   void initState() {
@@ -29,236 +29,9 @@ class _BookSearchFilterBarState extends ConsumerState<BookSearchFilterBar> {
     super.dispose();
   }
 
-  bool _hasActiveFilters(WidgetRef ref) {
-    return ref.watch(bookSelectedGenreFilterProvider) != null ||
-        ref.watch(bookSelectedTypeFilterProvider) != null ||
-        ref.watch(bookSelectedFormatFilterProvider) != null;
-  }
-
-  void _showFilterBottomSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return Consumer(
-          builder: (context, ref, _) {
-            final genresAsync = ref.watch(bookGenresProvider);
-            final typesAsync = ref.watch(bookTypesProvider);
-            final formatsAsync = ref.watch(readingFormatsProvider);
-
-            final selectedGenre = ref.watch(bookSelectedGenreFilterProvider);
-            final selectedType = ref.watch(bookSelectedTypeFilterProvider);
-            final selectedFormat = ref.watch(bookSelectedFormatFilterProvider);
-
-            return DraggableScrollableSheet(
-              expand: false,
-              initialChildSize: 0.7,
-              minChildSize: 0.4,
-              maxChildSize: 0.9,
-              builder: (_, scrollController) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: ListView(
-                    controller: scrollController,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade300,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Bộ lọc sách',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              resetBookFilters(ref);
-                              _searchController.clear();
-                              Navigator.pop(ctx);
-                            },
-                            child: const Text(
-                              'Đặt lại',
-                              style: TextStyle(color: Colors.red),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Divider(),
-                      const SizedBox(height: 8),
-
-                      // Genre Filter
-                      const Text(
-                        'Thể loại',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF333333),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      genresAsync.when(
-                        data: (genres) => Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: genres.map((g) {
-                            final isSelected = selectedGenre == g.id;
-                            return ChoiceChip(
-                              label: Text(g.name),
-                              selected: isSelected,
-                              selectedColor: BookColors.primaryLight.withValues(
-                                alpha: 0.3,
-                              ),
-                              onSelected: (val) {
-                                ref
-                                    .read(
-                                      bookSelectedGenreFilterProvider.notifier,
-                                    )
-                                    .state = val
-                                    ? g.id
-                                    : null;
-                              },
-                            );
-                          }).toList(),
-                        ),
-                        loading: () => const CircularProgressIndicator(),
-                        error: (err, _) => Text('Lỗi: $err'),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Type Filter
-                      const Text(
-                        'Dạng sách',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF333333),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      typesAsync.when(
-                        data: (types) => Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: types.map((t) {
-                            final isSelected = selectedType == t.id;
-                            return ChoiceChip(
-                              label: Text(t.name),
-                              selected: isSelected,
-                              selectedColor: BookColors.primaryLight.withValues(
-                                alpha: 0.3,
-                              ),
-                              onSelected: (val) {
-                                ref
-                                    .read(
-                                      bookSelectedTypeFilterProvider.notifier,
-                                    )
-                                    .state = val
-                                    ? t.id
-                                    : null;
-                              },
-                            );
-                          }).toList(),
-                        ),
-                        loading: () => const CircularProgressIndicator(),
-                        error: (err, _) => Text('Lỗi: $err'),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Format Filter
-                      const Text(
-                        'Hình thức đọc',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF333333),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      formatsAsync.when(
-                        data: (formats) => Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: formats.map((f) {
-                            final isSelected = selectedFormat == f.id;
-                            return ChoiceChip(
-                              label: Text(f.name),
-                              selected: isSelected,
-                              selectedColor: BookColors.primaryLight.withValues(
-                                alpha: 0.3,
-                              ),
-                              onSelected: (val) {
-                                ref
-                                    .read(
-                                      bookSelectedFormatFilterProvider.notifier,
-                                    )
-                                    .state = val
-                                    ? f.id
-                                    : null;
-                              },
-                            );
-                          }).toList(),
-                        ),
-                        loading: () => const CircularProgressIndicator(),
-                        error: (err, _) => Text('Lỗi: $err'),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Apply Button
-                      SizedBox(
-                        height: 48,
-                        child: ElevatedButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: BookColors.primary,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text(
-                            'Áp dụng bộ lọc',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                  ),
-                );
-              },
-            );
-          },
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final hasFilters = _hasActiveFilters(ref);
-
+    final active = !ref.watch(bookAppliedFiltersProvider).isEmpty;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       color: Colors.white,
@@ -269,63 +42,258 @@ class _BookSearchFilterBarState extends ConsumerState<BookSearchFilterBar> {
               controller: _searchController,
               decoration: InputDecoration(
                 hintText: 'Tìm theo tên sách hoặc tác giả...',
-                hintStyle: TextStyle(fontSize: 13, color: Colors.grey.shade400),
-                prefixIcon: const Icon(
-                  Icons.search,
-                  size: 20,
-                  color: BookColors.primary,
-                ),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 18),
+                prefixIcon: const Icon(Icons.search, color: BookColors.primary),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear),
                         onPressed: () {
                           _searchController.clear();
                           ref.read(bookSearchQueryProvider.notifier).state = '';
+                          setState(() {});
                         },
-                      )
-                    : null,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
                 isDense: true,
-                fillColor: BookColors.background,
                 filled: true,
+                fillColor: BookColors.background,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
                 ),
               ),
-              onChanged: (val) {
+              onChanged: (value) {
+                ref.read(bookSearchQueryProvider.notifier).state = value;
                 setState(() {});
-                ref.read(bookSearchQueryProvider.notifier).state = val;
               },
             ),
           ),
-          const SizedBox(width: 8),
-          Stack(
-            children: [
-              IconButton(
-                icon: Icon(
-                  Icons.filter_list,
-                  color: hasFilters ? BookColors.primary : Colors.grey.shade700,
-                ),
-                tooltip: 'Bộ lọc',
-                onPressed: () => _showFilterBottomSheet(context),
+          IconButton(
+            tooltip: 'Bộ lọc',
+            icon: Icon(
+              Icons.filter_list,
+              color: active ? BookColors.primary : Colors.grey.shade700,
+            ),
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              builder: (_) => const _BookFilterSheet(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BookFilterSheet extends ConsumerStatefulWidget {
+  const _BookFilterSheet();
+
+  @override
+  ConsumerState<_BookFilterSheet> createState() => _BookFilterSheetState();
+}
+
+class _BookFilterSheetState extends ConsumerState<_BookFilterSheet> {
+  int? tab;
+
+  void _toggle(int group, int id) {
+    final current = ref.read(bookDraftFiltersProvider);
+    ref.read(bookDraftFiltersProvider.notifier).state = current.toggle(
+      group,
+      id,
+    );
+  }
+
+  Widget _choices(
+    List<({int id, String name})> items,
+    Set<int> selected,
+    int group,
+  ) {
+    if (items.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(20),
+        child: Text('Chưa có dữ liệu'),
+      );
+    }
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: items
+          .map(
+            (item) => FilterChip(
+              label: Text(item.name),
+              selected: selected.contains(item.id),
+              selectedColor: BookColors.primaryLight.withValues(alpha: 0.3),
+              onSelected: (_) => _toggle(group, item.id),
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  Widget _activeChoices(BookFilterSelection draft) {
+    switch (tab) {
+      case 0:
+        return ref
+            .watch(bookGenresProvider)
+            .when(
+              data: (items) => _choices(
+                items.map((e) => (id: e.id, name: e.name)).toList(),
+                draft.genreIds,
+                0,
               ),
-              if (hasFilters)
-                Positioned(
-                  right: 8,
-                  top: 8,
-                  child: Container(
-                    width: 9,
-                    height: 9,
-                    decoration: const BoxDecoration(
-                      color: BookColors.accent,
-                      shape: BoxShape.circle,
+              loading: () => const CircularProgressIndicator(),
+              error: (e, _) => Text('Lỗi: $e'),
+            );
+      case 1:
+        return ref
+            .watch(bookTypesProvider)
+            .when(
+              data: (items) => _choices(
+                items.map((e) => (id: e.id, name: e.name)).toList(),
+                draft.typeIds,
+                1,
+              ),
+              loading: () => const CircularProgressIndicator(),
+              error: (e, _) => Text('Lỗi: $e'),
+            );
+      case 2:
+        return ref
+            .watch(bookSeriesProvider)
+            .when(
+              data: (items) => _choices(
+                items.map((e) => (id: e.id, name: e.name)).toList(),
+                draft.seriesIds,
+                2,
+              ),
+              loading: () => const CircularProgressIndicator(),
+              error: (e, _) => Text('Lỗi: $e'),
+            );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  List<({int group, int id, String label})> _selectedLabels(
+    BookFilterSelection draft,
+  ) {
+    final genres = {
+      for (final item in ref.watch(bookGenresProvider).valueOrNull ?? [])
+        item.id: item.name,
+    };
+    final types = {
+      for (final item in ref.watch(bookTypesProvider).valueOrNull ?? [])
+        item.id: item.name,
+    };
+    final series = {
+      for (final item in ref.watch(bookSeriesProvider).valueOrNull ?? [])
+        item.id: item.name,
+    };
+    return [
+      for (final id in draft.genreIds)
+        (group: 0, id: id, label: 'Thể loại: ${genres[id] ?? '#$id'}'),
+      for (final id in draft.typeIds)
+        (group: 1, id: id, label: 'Dạng sách: ${types[id] ?? '#$id'}'),
+      for (final id in draft.seriesIds)
+        (group: 2, id: id, label: 'Bộ sách: ${series[id] ?? '#$id'}'),
+    ];
+  }
+
+  void _apply() {
+    ref.read(bookAppliedFiltersProvider.notifier).state = ref.read(
+      bookDraftFiltersProvider,
+    );
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final draft = ref.watch(bookDraftFiltersProvider);
+    const labels = ['Thể loại', 'Dạng sách', 'Bộ sách'];
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.7,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Bộ lọc sách',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      resetBookFilters(ref);
+                      setState(() => tab = null);
+                    },
+                    child: const Text('Đặt lại'),
+                  ),
+                ],
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: List.generate(
+                    labels.length,
+                    (i) => Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(labels[i]),
+                        selected: tab == i,
+                        onSelected: (_) => setState(() => tab = i),
+                      ),
                     ),
                   ),
                 ),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: SingleChildScrollView(child: _activeChoices(draft)),
+              ),
+              if (!draft.isEmpty) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Lọc theo',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 140),
+                  child: SingleChildScrollView(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: _selectedLabels(draft)
+                          .map(
+                            (item) => InputChip(
+                              label: Text(item.label),
+                              onPressed: () => _toggle(item.group, item.id),
+                              onDeleted: () => _toggle(item.group, item.id),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _apply,
+                  child: const Text('Áp dụng bộ lọc'),
+                ),
+              ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

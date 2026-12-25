@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'package:expense_manager/features/book/presentation/pages/settings/category_management_page.dart';
+
+import 'book_lookup_management_page.dart';
+
 import 'package:expense_manager/features/book/presentation/theme/book_colors.dart';
 
 class BookSettingsPage extends StatelessWidget {
@@ -33,6 +36,38 @@ class BookSettingsPage extends StatelessWidget {
             ),
             child: Column(
               children: [
+                ListTile(
+                  leading: const Icon(
+                    Icons.public_outlined,
+                    color: BookColors.primary,
+                  ),
+                  title: const Text('Quản lý quốc gia'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          const BookLookupManagementPage(countries: true),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
+                    Icons.library_books_outlined,
+                    color: BookColors.primary,
+                  ),
+                  title: const Text('Quản lý bộ sách'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          const BookLookupManagementPage(countries: false),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
                 ListTile(
                   leading: const Icon(
                     Icons.style_outlined,

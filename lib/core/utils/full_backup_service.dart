@@ -64,6 +64,7 @@ class FullBackupService {
     if (manifest['format'] != 'momoji-full' ||
         manifest['version'] != 1 ||
         manifest['schemaVersion'] != db.schemaVersion &&
+            manifest['schemaVersion'] != 24 &&
             manifest['schemaVersion'] != 21 &&
             manifest['schemaVersion'] != 20) {
       throw const FormatException('Phiên bản backup không tương thích');

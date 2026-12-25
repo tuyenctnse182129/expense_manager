@@ -44,7 +44,7 @@ class ToReadBooksTab extends ConsumerWidget {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Lưu lại những cuốn sách hay bạn muốn đọc trong tương lai nhé! 📚',
+                        'Lưu lại những cuốn sách bạn muốn đọc trong tương lai nhé! 📚',
                         style: TextStyle(fontSize: 13, color: Colors.grey),
                         textAlign: TextAlign.center,
                       ),

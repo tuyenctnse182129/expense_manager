@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 
 import 'package:expense_manager/core/utils/book_utils.dart';
 import 'package:expense_manager/features/book/domain/models/book.dart';
-import 'package:expense_manager/features/book/domain/models/country_data.dart';
 import 'package:expense_manager/features/book/presentation/theme/book_colors.dart';
 
 class BookItemCard extends StatelessWidget {
@@ -27,7 +26,7 @@ class BookItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dateFormat = DateFormat('dd/MM/yyyy');
-    final country = CountryData.getByCode(book.countryCode);
+    final country = book.country;
     final readingDays = BookUtils.calculateReadingDays(
       startDate: book.startDate,
       endDate: book.endDate,
@@ -159,6 +158,12 @@ class BookItemCard extends StatelessWidget {
                               book.bookType!.name,
                               Colors.blue.shade50,
                               Colors.blue.shade700,
+                            ),
+                          if (book.series != null)
+                            _buildSmallTag(
+                              book.series!.name,
+                              Colors.indigo.shade50,
+                              Colors.indigo.shade700,
                             ),
                           if (book.readingFormat != null)
                             _buildSmallTag(

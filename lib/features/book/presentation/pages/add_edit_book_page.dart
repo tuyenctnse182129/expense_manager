@@ -33,6 +33,8 @@ class _AddEditBookPageState extends ConsumerState<AddEditBookPage> {
 
   String? _coverImagePath;
   String? _selectedCountryCode;
+  int? _selectedCountryId;
+  int? _selectedSeriesId;
   late String _status;
   DateTime? _startDate;
   DateTime? _endDate;
@@ -58,6 +60,8 @@ class _AddEditBookPageState extends ConsumerState<AddEditBookPage> {
 
     _coverImagePath = b?.coverImagePath;
     _selectedCountryCode = b?.countryCode;
+    _selectedCountryId = b?.countryId;
+    _selectedSeriesId = b?.seriesId;
     _status = b?.status ?? widget.initialStatus ?? 'to_read';
     _startDate = b?.startDate;
     _endDate = b?.endDate;
@@ -136,7 +140,8 @@ class _AddEditBookPageState extends ConsumerState<AddEditBookPage> {
 
     if (country != null) {
       setState(() {
-        _selectedCountryCode = country.code;
+        _selectedCountryCode = country.code.isEmpty ? null : country.code;
+        _selectedCountryId = country.id;
       });
     }
   }
@@ -335,6 +340,8 @@ class _AddEditBookPageState extends ConsumerState<AddEditBookPage> {
           title: title,
           coverImagePath: _coverImagePath,
           countryCode: _selectedCountryCode,
+          countryId: _selectedCountryId,
+          seriesId: _selectedSeriesId,
           pageCount: pageCount,
           bookTypeId: _selectedBookTypeId,
           readingFormatId: _selectedReadingFormatId,
@@ -351,6 +358,8 @@ class _AddEditBookPageState extends ConsumerState<AddEditBookPage> {
           title: title,
           coverImagePath: _coverImagePath,
           countryCode: _selectedCountryCode,
+          countryId: _selectedCountryId,
+          seriesId: _selectedSeriesId,
           pageCount: pageCount,
           bookTypeId: _selectedBookTypeId,
           readingFormatId: _selectedReadingFormatId,
@@ -402,9 +411,14 @@ class _AddEditBookPageState extends ConsumerState<AddEditBookPage> {
     final bookTypesAsync = ref.watch(bookTypesProvider);
     final readingFormatsAsync = ref.watch(readingFormatsProvider);
     final bookSourcesAsync = ref.watch(bookSourcesProvider);
+    final seriesAsync = ref.watch(bookSeriesProvider);
+    final countriesAsync = ref.watch(bookCountriesProvider);
 
     final dateFormat = DateFormat('dd/MM/yyyy');
-    final selectedCountry = CountryData.getByCode(_selectedCountryCode);
+    CountryItem? selectedCountry;
+    for (final country in countriesAsync.valueOrNull ?? <CountryItem>[]) {
+      if (country.id == _selectedCountryId) selectedCountry = country;
+    }
 
     return Scaffold(
       backgroundColor: BookColors.background,
@@ -645,6 +659,39 @@ class _AddEditBookPageState extends ConsumerState<AddEditBookPage> {
                               ],
                             ),
                           ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        _buildSectionTitle('Bộ sách'),
+                        seriesAsync.when(
+                          data: (series) => DropdownButtonFormField<int?>(
+                            initialValue:
+                                series.any((s) => s.id == _selectedSeriesId)
+                                ? _selectedSeriesId
+                                : null,
+                            decoration: _inputDecoration(
+                              'Không thuộc bộ sách nào',
+                            ),
+                            items: [
+                              const DropdownMenuItem<int?>(
+                                value: null,
+                                child: Text('Không thuộc bộ sách nào'),
+                              ),
+                              ...series.map(
+                                (s) => DropdownMenuItem<int?>(
+                                  value: s.id,
+                                  child: Text(
+                                    s.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            onChanged: (value) =>
+                                setState(() => _selectedSeriesId = value),
+                          ),
+                          loading: () => const CircularProgressIndicator(),
+                          error: (error, _) => Text('Lỗi tải bộ sách: $error'),
                         ),
                         const SizedBox(height: 16),
 

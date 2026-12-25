@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import 'package:expense_manager/features/book/presentation/controllers/book_controller.dart';
 import 'package:expense_manager/features/book/presentation/theme/book_colors.dart';
@@ -61,10 +60,7 @@ class _BookChartsTabState extends ConsumerState<BookChartsTab> {
   @override
   Widget build(BuildContext context) {
     final filterType = ref.watch(chartTimeFilterTypeProvider);
-    final customRange = ref.watch(chartCustomDateRangeProvider);
     final statsAsync = ref.watch(bookChartFullStatsProvider);
-
-    final dateFormat = DateFormat('dd/MM/yyyy');
 
     return statsAsync.when(
       data: (stats) {
@@ -90,42 +86,6 @@ class _BookChartsTabState extends ConsumerState<BookChartsTab> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              // Time Filter Segmented Bar
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _buildTimeFilterChip('all', 'Tất cả thời gian'),
-                    const SizedBox(width: 8),
-                    _buildTimeFilterChip('this_year', 'Năm nay'),
-                    const SizedBox(width: 8),
-                    _buildTimeFilterChip('last_year', 'Năm trước'),
-                    const SizedBox(width: 8),
-                    ActionChip(
-                      label: Text(
-                        filterType == 'custom' && customRange != null
-                            ? '${dateFormat.format(customRange.start)} - ${dateFormat.format(customRange.end)}'
-                            : 'Tùy chọn',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: filterType == 'custom'
-                              ? Colors.white
-                              : Colors.black87,
-                          fontWeight: filterType == 'custom'
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                        ),
-                      ),
-                      backgroundColor: filterType == 'custom'
-                          ? BookColors.primary
-                          : Colors.white,
-                      onPressed: () => _selectCustomDateRange(context),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
               // Summary Header Banner
               Container(
                 padding: const EdgeInsets.all(20),
@@ -237,22 +197,67 @@ class _BookChartsTabState extends ConsumerState<BookChartsTab> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '$totalPagesRead trang',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.blue.shade800,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '$totalPagesRead trang',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.blue.shade800,
+                            ),
                           ),
+                          const Text(
+                            'Tổng số trang đã đọc',
+                            style: TextStyle(fontSize: 12, color: Colors.grey),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    PopupMenuButton<String>(
+                      tooltip: 'Lọc theo',
+                      onSelected: (value) {
+                        if (value == 'custom') {
+                          _selectCustomDateRange(context);
+                        } else {
+                          ref.read(chartTimeFilterTypeProvider.notifier).state =
+                              value;
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        CheckedPopupMenuItem(
+                          value: 'all',
+                          checked: filterType == 'all',
+                          child: const Text('Tất cả'),
                         ),
-                        const Text(
-                          'Tổng số trang của sách đã đọc',
-                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                        CheckedPopupMenuItem(
+                          value: 'this_month',
+                          checked: filterType == 'this_month',
+                          child: const Text('Tháng nay'),
+                        ),
+                        CheckedPopupMenuItem(
+                          value: 'this_year',
+                          checked: filterType == 'this_year',
+                          child: const Text('Năm nay'),
+                        ),
+                        CheckedPopupMenuItem(
+                          value: 'last_year',
+                          checked: filterType == 'last_year',
+                          child: const Text('Năm trước'),
+                        ),
+                        CheckedPopupMenuItem(
+                          value: 'custom',
+                          checked: filterType == 'custom',
+                          child: const Text('Tùy chọn'),
                         ),
                       ],
+                      child: const Chip(
+                        label: Text('Lọc theo'),
+                        avatar: Icon(Icons.filter_list, size: 18),
+                      ),
                     ),
                   ],
                 ),
@@ -331,28 +336,6 @@ class _BookChartsTabState extends ConsumerState<BookChartsTab> {
         child: CircularProgressIndicator(color: BookColors.primary),
       ),
       error: (err, _) => Center(child: Text('Lỗi tải thống kê: $err')),
-    );
-  }
-
-  Widget _buildTimeFilterChip(String type, String label) {
-    final currentType = ref.watch(chartTimeFilterTypeProvider);
-    final isSelected = currentType == type;
-
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSelected,
-      selectedColor: BookColors.primary,
-      labelStyle: TextStyle(
-        fontSize: 12,
-        color: isSelected ? Colors.white : Colors.black87,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-      ),
-      backgroundColor: Colors.white,
-      onSelected: (val) {
-        if (val) {
-          ref.read(chartTimeFilterTypeProvider.notifier).state = type;
-        }
-      },
     );
   }
 
@@ -497,15 +480,34 @@ class _BookChartsTabState extends ConsumerState<BookChartsTab> {
     required Color bgColor,
   }) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(icon, color: color, size: 22),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: color, size: 15),
+              const SizedBox(width: 3),
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: color,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 8),
           Text(
             value,
@@ -513,15 +515,6 @@ class _BookChartsTabState extends ConsumerState<BookChartsTab> {
               fontSize: 18,
               fontWeight: FontWeight.bold,
               color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 11,
-              color: color.withValues(alpha: 0.8),
-              fontWeight: FontWeight.w500,
             ),
           ),
         ],

@@ -134,43 +134,13 @@ class CategoryManagementPage extends ConsumerWidget {
     BookCategoryItem item,
     int usageCount,
   ) async {
-    if (item.isDefault) {
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Không thể xóa'),
-          content: Text(
-            '"${item.name}" là danh mục mặc định của ứng dụng nên không thể xóa vĩnh viễn. Bạn có thể chọn Ẩn để không hiển thị trong danh sách lựa chọn mới.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Đóng'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _toggleHideCategory(context, ref, item);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: BookColors.primary,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Ẩn danh mục'),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-
     if (usageCount > 0) {
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Không thể xóa'),
           content: Text(
-            '"${item.name}" đang được $usageCount cuốn sách trong tủ sách sử dụng. Để bảo vệ dữ liệu sách cũ không bị mất, bạn hãy chọn Ẩn danh mục này thay vì Xóa.',
+            'Không thể xóa danh mục vì đang có $usageCount sách sử dụng "${item.name}".',
           ),
           actions: [
             TextButton(
@@ -199,7 +169,7 @@ class CategoryManagementPage extends ConsumerWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('Xác nhận xóa vĩnh viễn'),
         content: Text(
-          'Bạn có chắc muốn xóa vĩnh viễn danh mục tùy chỉnh "${item.name}"?',
+          'Bạn có chắc muốn xóa vĩnh viễn danh mục "${item.name}"?',
         ),
         actions: [
           TextButton(
@@ -220,13 +190,26 @@ class CategoryManagementPage extends ConsumerWidget {
 
     if (confirmed == true) {
       final repo = ref.read(bookRepositoryProvider);
-      await repo.deleteCustomCategory(categoryType, item.id);
-      refreshAllBookProviders(ref);
-
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Đã xóa vĩnh viễn "${item.name}"')),
-        );
+      try {
+        final deleted = await repo.deleteCustomCategory(categoryType, item.id);
+        refreshAllBookProviders(ref);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                deleted ? 'Đã xóa vĩnh viễn "${item.name}"' : 'Không thể xóa danh mục vì đang có sách sử dụng hoặc danh mục không còn tồn tại.',
+              ),
+            ),
+          );
+        }
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Không thể xóa danh mục. Vui lòng thử lại.'),
+            ),
+          );
+        }
       }
     }
   }
@@ -372,7 +355,7 @@ class CategoryManagementPage extends ConsumerWidget {
                         icon: Icon(
                           Icons.delete_outline,
                           size: 20,
-                          color: (item.isDefault || usageCount > 0)
+                          color: usageCount > 0
                               ? Colors.grey.shade400
                               : Colors.red,
                         ),

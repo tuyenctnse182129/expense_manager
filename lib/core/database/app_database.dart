@@ -8,13 +8,14 @@ import 'legacy_catalog_cleanup_v21.dart';
 import 'remove_dry_food_v22.dart';
 import 'body_metric_catalog_v23.dart';
 import 'body_metric_guides_v24.dart';
+import '../../features/book/domain/models/country_data.dart';
 
 class AppDatabase extends GeneratedDatabase {
   AppDatabase() : super(_openConnection());
   AppDatabase.forTesting(QueryExecutor executor) : super(executor);
 
   @override
-  int get schemaVersion => 24;
+  int get schemaVersion => 25;
 
   static QueryExecutor _openConnection() {
     return driftDatabase(name: 'expense_manager_db');
@@ -232,6 +233,7 @@ class AppDatabase extends GeneratedDatabase {
       ''');
 
       await _createBookTablesAndSeed(this);
+      await _upgradeBookCatalogV25(this, fresh: true);
       await _createNotebookTablesAndSeed(this);
       await _upgradeNotebookRecipeSchema(this);
       await _createNotebookDeleteGuards(this);
@@ -537,7 +539,37 @@ class AppDatabase extends GeneratedDatabase {
       if (from < 22) await removeDryFoodBranchV22(this);
       if (from < 23) await upgradeBodyMetricCatalogV23(this);
       if (from < 24) await upgradeBodyMetricGuidesV24(this);
+      if (from < 25) await _upgradeBookCatalogV25(this);
     },
+  );
+}
+
+Future<void> _upgradeBookCatalogV25(
+  DatabaseConnectionUser db, {
+  bool fresh = false,
+}) async {
+  await db.customStatement(
+    'CREATE TABLE IF NOT EXISTS book_countries (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, flag TEXT NOT NULL)',
+  );
+  await db.customStatement(
+    'CREATE TABLE IF NOT EXISTS book_series (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)',
+  );
+  if (!fresh) {
+    await db.customStatement(
+      'ALTER TABLE books ADD COLUMN country_id INTEGER REFERENCES book_countries(id) ON DELETE RESTRICT',
+    );
+    await db.customStatement(
+      'ALTER TABLE books ADD COLUMN series_id INTEGER REFERENCES book_series(id) ON DELETE RESTRICT',
+    );
+  }
+  for (final country in CountryData.countries) {
+    await db.customStatement(
+      'INSERT OR IGNORE INTO book_countries (code, name, flag) VALUES (?, ?, ?)',
+      [country.code, country.name, country.flag],
+    );
+  }
+  await db.customStatement(
+    'UPDATE books SET country_id = (SELECT id FROM book_countries WHERE code = books.country_code COLLATE NOCASE) WHERE country_code IS NOT NULL AND country_id IS NULL',
   );
 }
 
@@ -947,6 +979,8 @@ Future<void> _createBookTablesAndSeed(DatabaseConnectionUser db) async {
       title TEXT NOT NULL,
       cover_image_path TEXT,
       country_code TEXT,
+      country_id INTEGER REFERENCES book_countries(id) ON DELETE RESTRICT,
+      series_id INTEGER REFERENCES book_series(id) ON DELETE RESTRICT,
       page_count INTEGER,
       book_type_id INTEGER,
       reading_format_id INTEGER,

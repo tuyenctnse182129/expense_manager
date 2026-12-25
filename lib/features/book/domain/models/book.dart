@@ -1,11 +1,15 @@
 import 'author.dart';
 import 'book_category_item.dart';
+import 'country_data.dart';
+import 'book_series.dart';
 
 class Book {
   final int id;
   final String title;
   final String? coverImagePath;
   final String? countryCode;
+  final int? countryId;
+  final int? seriesId;
   final int? pageCount;
   final int? bookTypeId;
   final int? readingFormatId;
@@ -22,12 +26,16 @@ class Book {
   final BookCategoryItem? bookType;
   final BookCategoryItem? readingFormat;
   final BookCategoryItem? source;
+  final CountryItem? country;
+  final BookSeries? series;
 
   Book({
     required this.id,
     required this.title,
     this.coverImagePath,
     this.countryCode,
+    this.countryId,
+    this.seriesId,
     this.pageCount,
     this.bookTypeId,
     this.readingFormatId,
@@ -42,6 +50,8 @@ class Book {
     this.bookType,
     this.readingFormat,
     this.source,
+    this.country,
+    this.series,
   });
 
   factory Book.fromRow(
@@ -51,12 +61,16 @@ class Book {
     BookCategoryItem? bookType,
     BookCategoryItem? readingFormat,
     BookCategoryItem? source,
+    CountryItem? country,
+    BookSeries? series,
   }) {
     return Book(
       id: row['id'] as int,
       title: row['title'] as String,
       coverImagePath: row['cover_image_path'] as String?,
       countryCode: row['country_code'] as String?,
+      countryId: row['country_id'] as int?,
+      seriesId: row['series_id'] as int?,
       pageCount: row['page_count'] as int?,
       bookTypeId: row['book_type_id'] as int?,
       readingFormatId: row['reading_format_id'] as int?,
@@ -75,6 +89,8 @@ class Book {
       bookType: bookType,
       readingFormat: readingFormat,
       source: source,
+      country: country,
+      series: series,
     );
   }
 
@@ -93,6 +109,8 @@ class Book {
     String? title,
     String? coverImagePath,
     String? countryCode,
+    int? countryId,
+    int? seriesId,
     int? pageCount,
     int? bookTypeId,
     int? readingFormatId,
@@ -107,12 +125,16 @@ class Book {
     BookCategoryItem? bookType,
     BookCategoryItem? readingFormat,
     BookCategoryItem? source,
+    CountryItem? country,
+    BookSeries? series,
   }) {
     return Book(
       id: id ?? this.id,
       title: title ?? this.title,
       coverImagePath: coverImagePath ?? this.coverImagePath,
       countryCode: countryCode ?? this.countryCode,
+      countryId: countryId ?? this.countryId,
+      seriesId: seriesId ?? this.seriesId,
       pageCount: pageCount ?? this.pageCount,
       bookTypeId: bookTypeId ?? this.bookTypeId,
       readingFormatId: readingFormatId ?? this.readingFormatId,
@@ -127,6 +149,8 @@ class Book {
       bookType: bookType ?? this.bookType,
       readingFormat: readingFormat ?? this.readingFormat,
       source: source ?? this.source,
+      country: country ?? this.country,
+      series: series ?? this.series,
     );
   }
 }

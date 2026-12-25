@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import '../../features/book/domain/models/author.dart';
 import '../../features/book/domain/models/book.dart';
 import '../../features/book/domain/models/book_category_item.dart';
 import '../../features/book/domain/models/country_data.dart';
+import '../../features/book/domain/models/book_series.dart';
 
 class BookRepository {
   final AppDatabase _db;
@@ -38,15 +40,14 @@ class BookRepository {
   Future<List<Book>> searchAndFilterBooks({
     required String status,
     String? searchQuery,
-    int? genreId,
-    int? bookTypeId,
-    int? readingFormatId,
+    Set<int> genreIds = const {},
+    Set<int> bookTypeIds = const {},
+    Set<int> seriesIds = const {},
   }) async {
     String sql = '''
       SELECT DISTINCT b.* FROM books b
       LEFT JOIN book_authors ba ON b.id = ba.book_id
       LEFT JOIN authors a ON ba.author_id = a.id
-      LEFT JOIN book_genres bg ON b.id = bg.book_id
       WHERE b.status = ?
     ''';
 
@@ -59,19 +60,22 @@ class BookRepository {
       variables.add(Variable.withString(term));
     }
 
-    if (genreId != null) {
-      sql += ' AND bg.genre_id = ?';
-      variables.add(Variable.withInt(genreId));
+    if (genreIds.isNotEmpty) {
+      sql +=
+          ' AND EXISTS (SELECT 1 FROM book_genres bg WHERE bg.book_id = b.id AND bg.genre_id IN (${List.filled(genreIds.length, '?').join(',')}))';
+      variables.addAll(genreIds.map(Variable.withInt));
     }
 
-    if (bookTypeId != null) {
-      sql += ' AND b.book_type_id = ?';
-      variables.add(Variable.withInt(bookTypeId));
+    if (bookTypeIds.isNotEmpty) {
+      sql +=
+          ' AND b.book_type_id IN (${List.filled(bookTypeIds.length, '?').join(',')})';
+      variables.addAll(bookTypeIds.map(Variable.withInt));
     }
 
-    if (readingFormatId != null) {
-      sql += ' AND b.reading_format_id = ?';
-      variables.add(Variable.withInt(readingFormatId));
+    if (seriesIds.isNotEmpty) {
+      sql +=
+          ' AND b.series_id IN (${List.filled(seriesIds.length, '?').join(',')})';
+      variables.addAll(seriesIds.map(Variable.withInt));
     }
 
     sql += ' ORDER BY b.updated_at DESC, b.id DESC';
@@ -172,6 +176,26 @@ class BookRepository {
       }
     }
 
+    CountryItem? country;
+    if (row['country_id'] != null) {
+      final result = await _db
+          .customSelect(
+            'SELECT * FROM book_countries WHERE id = ?',
+            variables: [Variable.withInt(row['country_id'] as int)],
+          )
+          .get();
+      if (result.isNotEmpty) country = CountryItem.fromRow(result.first.data);
+    }
+    BookSeries? series;
+    if (row['series_id'] != null) {
+      final result = await _db
+          .customSelect(
+            'SELECT * FROM book_series WHERE id = ?',
+            variables: [Variable.withInt(row['series_id'] as int)],
+          )
+          .get();
+      if (result.isNotEmpty) series = BookSeries.fromRow(result.first.data);
+    }
     return Book.fromRow(
       row,
       authors: authors,
@@ -179,6 +203,8 @@ class BookRepository {
       bookType: bookType,
       readingFormat: readingFormat,
       source: source,
+      country: country,
+      series: series,
     );
   }
 
@@ -418,31 +444,168 @@ class BookRepository {
   }
 
   Future<bool> deleteCustomCategory(String categoryType, int categoryId) async {
-    final usageCount = await getCategoryUsageCount(categoryType, categoryId);
-    if (usageCount > 0) return false;
-
-    final rows = await _db
-        .customSelect(
-          'SELECT is_default FROM $categoryType WHERE id = ?',
-          variables: [Variable.withInt(categoryId)],
-        )
-        .get();
-    if (rows.isEmpty) return false;
-    final isDefault = (rows.first.data['is_default'] as int? ?? 0) == 1;
-    if (isDefault) return false;
-
-    await _db.customStatement('DELETE FROM $categoryType WHERE id = ?', [
-      categoryId,
-    ]);
-    return true;
+    if (!const {
+      'genres',
+      'book_types',
+      'reading_formats',
+      'book_sources',
+    }.contains(categoryType)) {
+      throw ArgumentError.value(categoryType, 'categoryType');
+    }
+    return _db.transaction(() async {
+      if (await getCategoryUsageCount(categoryType, categoryId) > 0) {
+        return false;
+      }
+      final rows = await _db
+          .customSelect(
+            'SELECT id FROM $categoryType WHERE id = ?',
+            variables: [Variable.withInt(categoryId)],
+          )
+          .get();
+      if (rows.isEmpty) return false;
+      await _db.customStatement('DELETE FROM $categoryType WHERE id = ?', [
+        categoryId,
+      ]);
+      return true;
+    });
   }
 
   // --- ADD / EDIT / DELETE BOOK ---
+
+  Future<List<CountryItem>> getCountries() async {
+    final rows = await _db
+        .customSelect(
+          'SELECT * FROM book_countries ORDER BY name COLLATE NOCASE',
+        )
+        .get();
+    return rows.map((r) => CountryItem.fromRow(r.data)).toList();
+  }
+
+  Future<CountryItem> addCountry(String name, String flag) async {
+    final cleanName = name.trim();
+    final cleanFlag = flag.trim();
+    if (cleanName.isEmpty || !_validFlag(cleanFlag)) {
+      throw ArgumentError('Tên và quốc kỳ không được trống');
+    }
+    final code =
+        'CUSTOM_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(1 << 32)}';
+    final id = await _db.customInsert(
+      'INSERT INTO book_countries (code, name, flag) VALUES (?, ?, ?)',
+      variables: [
+        Variable.withString(code),
+        Variable.withString(cleanName),
+        Variable.withString(cleanFlag),
+      ],
+    );
+    return CountryItem(id: id, code: code, name: cleanName, flag: cleanFlag);
+  }
+
+  Future<void> updateCountry(int id, String name, String flag) async {
+    if (name.trim().isEmpty || !_validFlag(flag.trim())) {
+      throw ArgumentError('Tên và quốc kỳ không được trống');
+    }
+    await _db.customStatement(
+      'UPDATE book_countries SET name = ?, flag = ? WHERE id = ?',
+      [name.trim(), flag.trim(), id],
+    );
+  }
+
+  Future<bool> deleteCountry(int id) => _db.transaction(() async {
+    final country = await _db
+        .customSelect(
+          'SELECT code FROM book_countries WHERE id = ?',
+          variables: [Variable.withInt(id)],
+        )
+        .get();
+    if (country.isEmpty) return false;
+    final used = await _db
+        .customSelect(
+          'SELECT COUNT(*) AS n FROM books WHERE country_id = ? OR country_code = ? COLLATE NOCASE',
+          variables: [
+            Variable.withInt(id),
+            Variable.withString(country.first.read<String>('code')),
+          ],
+        )
+        .getSingle();
+    if (used.read<int>('n') > 0) return false;
+    final exists = await _db
+        .customSelect(
+          'SELECT id FROM book_countries WHERE id = ?',
+          variables: [Variable.withInt(id)],
+        )
+        .get();
+    if (exists.isEmpty) return false;
+    await _db.customStatement('DELETE FROM book_countries WHERE id = ?', [id]);
+    return true;
+  });
+
+  bool _validFlag(String flag) =>
+      flag.runes.any((r) => r >= 0x1F000 && r <= 0x1FAFF);
+
+  Future<List<BookSeries>> getSeries() async {
+    final rows = await _db
+        .customSelect('SELECT * FROM book_series ORDER BY name COLLATE NOCASE')
+        .get();
+    return rows.map((r) => BookSeries.fromRow(r.data)).toList();
+  }
+
+  Future<BookSeries> addSeries(String name) async {
+    if (name.trim().isEmpty) {
+      throw ArgumentError('Tên bộ sách không được trống');
+    }
+    final id = await _db.customInsert(
+      'INSERT INTO book_series (name) VALUES (?)',
+      variables: [Variable.withString(name.trim())],
+    );
+    return BookSeries(id: id, name: name.trim());
+  }
+
+  Future<void> updateSeries(int id, String name) async {
+    if (name.trim().isEmpty) {
+      throw ArgumentError('Tên bộ sách không được trống');
+    }
+    await _db.customStatement('UPDATE book_series SET name = ? WHERE id = ?', [
+      name.trim(),
+      id,
+    ]);
+  }
+
+  Future<bool> deleteSeries(int id) => _db.transaction(() async {
+    final used = await _db
+        .customSelect(
+          'SELECT COUNT(*) AS n FROM books WHERE series_id = ?',
+          variables: [Variable.withInt(id)],
+        )
+        .getSingle();
+    if (used.read<int>('n') > 0) return false;
+    final exists = await _db
+        .customSelect(
+          'SELECT id FROM book_series WHERE id = ?',
+          variables: [Variable.withInt(id)],
+        )
+        .get();
+    if (exists.isEmpty) return false;
+    await _db.customStatement('DELETE FROM book_series WHERE id = ?', [id]);
+    return true;
+  });
+
+  Future<int?> _countryIdForCode(String? code) async {
+    if (code == null) return null;
+    final rows = await _db
+        .customSelect(
+          'SELECT id FROM book_countries WHERE code = ? COLLATE NOCASE',
+          variables: [Variable.withString(code)],
+        )
+        .get();
+    return rows.isEmpty ? null : rows.first.read<int>('id');
+  }
 
   Future<int> addBook({
     required String title,
     String? coverImagePath,
     String? countryCode,
+    int? countryId,
+    int? seriesId,
     int? pageCount,
     int? bookTypeId,
     int? readingFormatId,
@@ -491,6 +654,11 @@ class BookRepository {
         Variable.withInt(now),
       ],
     );
+    final resolvedCountryId = countryId ?? await _countryIdForCode(countryCode);
+    await _db.customStatement(
+      'UPDATE books SET country_id = ?, series_id = ? WHERE id = ?',
+      [resolvedCountryId, seriesId, bookId],
+    );
 
     // Link Authors
     final authorIds = await getOrCreateAuthorIds(authorNames);
@@ -517,6 +685,8 @@ class BookRepository {
     required String title,
     String? coverImagePath,
     String? countryCode,
+    int? countryId,
+    int? seriesId,
     int? pageCount,
     int? bookTypeId,
     int? readingFormatId,
@@ -547,13 +717,15 @@ class BookRepository {
     await _db.customStatement(
       '''
       UPDATE books
-      SET title = ?, cover_image_path = ?, country_code = ?, page_count = ?, book_type_id = ?, reading_format_id = ?, source_id = ?, status = ?, start_date = ?, end_date = ?, updated_at = ?
+      SET title = ?, cover_image_path = ?, country_code = ?, country_id = ?, series_id = ?, page_count = ?, book_type_id = ?, reading_format_id = ?, source_id = ?, status = ?, start_date = ?, end_date = ?, updated_at = ?
       WHERE id = ?
     ''',
       [
         title.trim(),
         coverImagePath,
         countryCode,
+        countryId ?? await _countryIdForCode(countryCode),
+        seriesId,
         pageCount,
         bookTypeId,
         readingFormatId,
@@ -773,11 +945,11 @@ class BookRepository {
             (formatCounts[book.readingFormat!.name] ?? 0) + 1;
       }
 
-      if (book.countryCode != null && book.countryCode!.isNotEmpty) {
-        final countryItem = CountryData.getByCode(book.countryCode);
+      if (book.country != null) {
+        final countryItem = book.country;
         final countryName = countryItem != null
             ? '${countryItem.flag} ${countryItem.name}'
-            : book.countryCode!;
+            : '';
         countryCounts[countryName] = (countryCounts[countryName] ?? 0) + 1;
       }
 

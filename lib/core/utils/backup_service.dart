@@ -63,6 +63,12 @@ class BackupService {
     final bookSources = await _db
         .customSelect('SELECT * FROM book_sources')
         .get();
+    final bookCountries = await _db
+        .customSelect('SELECT * FROM book_countries')
+        .get();
+    final bookSeries = await _db
+        .customSelect('SELECT * FROM book_series')
+        .get();
 
     // Package cover images into base64 strings
     final bookCoverImages = <String, String>{};
@@ -85,7 +91,7 @@ class BackupService {
     }
 
     final data = {
-      "backupVersion": 4,
+      "backupVersion": 5,
       "appVersion": "1.2.0",
       "exportedAt": DateTime.now().toIso8601String(),
       "data": {
@@ -115,6 +121,8 @@ class BackupService {
         "book_types": bookTypes.map((r) => r.data).toList(),
         "reading_formats": readingFormats.map((r) => r.data).toList(),
         "book_sources": bookSources.map((r) => r.data).toList(),
+        "book_countries": bookCountries.map((r) => r.data).toList(),
+        "book_series": bookSeries.map((r) => r.data).toList(),
         "book_cover_images": bookCoverImages,
       },
     };
@@ -175,6 +183,11 @@ class BackupService {
       if ((decoded['backupVersion'] as int? ?? 0) >= 4 &&
           (!data.keys.toSet().containsAll(v4Tables) ||
               data['book_cover_images'] is! Map)) {
+        return false;
+      }
+      if ((decoded['backupVersion'] as int? ?? 0) >= 5 &&
+          (!data.containsKey('book_countries') ||
+              !data.containsKey('book_series'))) {
         return false;
       }
       for (final entry in data.entries) {
@@ -273,6 +286,8 @@ class BackupService {
           'book_types',
           'reading_formats',
           'book_sources',
+          'book_countries',
+          'book_series',
           'event_expense_contributions',
           'event_expenses',
           'event_todos',
@@ -658,6 +673,22 @@ class BackupService {
         }
 
         // Restore Book categories
+        if (data.containsKey('book_countries')) {
+          for (final row in (data['book_countries'] as List)) {
+            await _db.customStatement(
+              'INSERT INTO book_countries (id, code, name, flag) VALUES (?, ?, ?, ?)',
+              [row['id'], row['code'], row['name'], row['flag']],
+            );
+          }
+        }
+        if (data.containsKey('book_series')) {
+          for (final row in (data['book_series'] as List)) {
+            await _db.customStatement(
+              'INSERT INTO book_series (id, name) VALUES (?, ?)',
+              [row['id'], row['name']],
+            );
+          }
+        }
         if (data.containsKey('book_types')) {
           for (var row in (data['book_types'] as List)) {
             await _db.customInsert(
@@ -782,6 +813,24 @@ class BackupService {
                 Variable.withInt(row['created_at']),
                 Variable.withInt(row['updated_at']),
               ],
+            );
+            final countryId =
+                row['country_id'] ??
+                (await _db
+                        .customSelect(
+                          'SELECT id FROM book_countries WHERE code = ? COLLATE NOCASE',
+                          variables: [
+                            Variable.withString(
+                              row['country_code'] as String? ?? '',
+                            ),
+                          ],
+                        )
+                        .get())
+                    .firstOrNull
+                    ?.read<int>('id');
+            await _db.customStatement(
+              'UPDATE books SET country_id = ?, series_id = ? WHERE id = ?',
+              [countryId, row['series_id'], row['id']],
             );
           }
         }

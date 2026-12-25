@@ -4,19 +4,56 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:expense_manager/data/repositories/book_repository.dart';
 import 'package:expense_manager/features/book/domain/models/book.dart';
 import 'package:expense_manager/features/book/domain/models/book_category_item.dart';
+import 'package:expense_manager/features/book/domain/models/book_series.dart';
+import 'package:expense_manager/features/book/domain/models/country_data.dart';
 
 // --- FILTER & SEARCH STATES ---
 
 final bookSearchQueryProvider = StateProvider<String>((ref) => '');
-final bookSelectedGenreFilterProvider = StateProvider<int?>((ref) => null);
-final bookSelectedTypeFilterProvider = StateProvider<int?>((ref) => null);
-final bookSelectedFormatFilterProvider = StateProvider<int?>((ref) => null);
+
+class BookFilterSelection {
+  final Set<int> genreIds;
+  final Set<int> typeIds;
+  final Set<int> seriesIds;
+
+  const BookFilterSelection({
+    this.genreIds = const {},
+    this.typeIds = const {},
+    this.seriesIds = const {},
+  });
+
+  bool get isEmpty => genreIds.isEmpty && typeIds.isEmpty && seriesIds.isEmpty;
+
+  BookFilterSelection toggle(int group, int id) {
+    final genres = {...genreIds};
+    final types = {...typeIds};
+    final series = {...seriesIds};
+    final selected = switch (group) {
+      0 => genres,
+      1 => types,
+      _ => series,
+    };
+    if (!selected.add(id)) selected.remove(id);
+    return BookFilterSelection(
+      genreIds: Set.unmodifiable(genres),
+      typeIds: Set.unmodifiable(types),
+      seriesIds: Set.unmodifiable(series),
+    );
+  }
+}
+
+final bookAppliedFiltersProvider = StateProvider<BookFilterSelection>(
+  (ref) => const BookFilterSelection(),
+);
+final bookDraftFiltersProvider = StateProvider<BookFilterSelection>(
+  (ref) => const BookFilterSelection(),
+);
 
 // --- CHART TIME FILTER STATES ---
 
 final chartTimeFilterTypeProvider = StateProvider<String>(
   (ref) => 'all',
-); // 'all', 'this_year', 'last_year', 'custom'
+); // 'all', 'this_month', 'this_year', 'last_year', 'custom'
 final chartCustomDateRangeProvider = StateProvider<DateTimeRange?>(
   (ref) => null,
 );
@@ -26,48 +63,42 @@ final chartCustomDateRangeProvider = StateProvider<DateTimeRange?>(
 final readingBooksProvider = FutureProvider<List<Book>>((ref) async {
   final repo = ref.watch(bookRepositoryProvider);
   final searchQuery = ref.watch(bookSearchQueryProvider);
-  final genreId = ref.watch(bookSelectedGenreFilterProvider);
-  final typeId = ref.watch(bookSelectedTypeFilterProvider);
-  final formatId = ref.watch(bookSelectedFormatFilterProvider);
+  final filters = ref.watch(bookAppliedFiltersProvider);
 
   return repo.searchAndFilterBooks(
     status: 'reading',
     searchQuery: searchQuery,
-    genreId: genreId,
-    bookTypeId: typeId,
-    readingFormatId: formatId,
+    genreIds: filters.genreIds,
+    bookTypeIds: filters.typeIds,
+    seriesIds: filters.seriesIds,
   );
 });
 
 final toReadBooksProvider = FutureProvider<List<Book>>((ref) async {
   final repo = ref.watch(bookRepositoryProvider);
   final searchQuery = ref.watch(bookSearchQueryProvider);
-  final genreId = ref.watch(bookSelectedGenreFilterProvider);
-  final typeId = ref.watch(bookSelectedTypeFilterProvider);
-  final formatId = ref.watch(bookSelectedFormatFilterProvider);
+  final filters = ref.watch(bookAppliedFiltersProvider);
 
   return repo.searchAndFilterBooks(
     status: 'to_read',
     searchQuery: searchQuery,
-    genreId: genreId,
-    bookTypeId: typeId,
-    readingFormatId: formatId,
+    genreIds: filters.genreIds,
+    bookTypeIds: filters.typeIds,
+    seriesIds: filters.seriesIds,
   );
 });
 
 final completedBooksProvider = FutureProvider<List<Book>>((ref) async {
   final repo = ref.watch(bookRepositoryProvider);
   final searchQuery = ref.watch(bookSearchQueryProvider);
-  final genreId = ref.watch(bookSelectedGenreFilterProvider);
-  final typeId = ref.watch(bookSelectedTypeFilterProvider);
-  final formatId = ref.watch(bookSelectedFormatFilterProvider);
+  final filters = ref.watch(bookAppliedFiltersProvider);
 
   return repo.searchAndFilterBooks(
     status: 'completed',
     searchQuery: searchQuery,
-    genreId: genreId,
-    bookTypeId: typeId,
-    readingFormatId: formatId,
+    genreIds: filters.genreIds,
+    bookTypeIds: filters.typeIds,
+    seriesIds: filters.seriesIds,
   );
 });
 
@@ -101,6 +132,13 @@ final bookSourcesProvider = FutureProvider<List<BookCategoryItem>>((ref) async {
   return repo.getBookSources();
 });
 
+final bookCountriesProvider = FutureProvider<List<CountryItem>>(
+  (ref) => ref.watch(bookRepositoryProvider).getCountries(),
+);
+final bookSeriesProvider = FutureProvider<List<BookSeries>>(
+  (ref) => ref.watch(bookRepositoryProvider).getSeries(),
+);
+
 final categoryManagementListProvider =
     FutureProvider.family<List<Map<String, dynamic>>, String>((
       ref,
@@ -127,7 +165,10 @@ final bookChartFullStatsProvider = FutureProvider<Map<String, dynamic>>((
 
   final now = DateTime.now();
 
-  if (filterType == 'this_year') {
+  if (filterType == 'this_month') {
+    startDate = DateTime(now.year, now.month, 1);
+    endDate = DateTime(now.year, now.month + 1, 0);
+  } else if (filterType == 'this_year') {
     startDate = DateTime(now.year, 1, 1);
     endDate = DateTime(now.year, 12, 31);
   } else if (filterType == 'last_year') {
@@ -142,6 +183,7 @@ final bookChartFullStatsProvider = FutureProvider<Map<String, dynamic>>((
 });
 
 void refreshAllBookProviders(WidgetRef ref) {
+  ref.invalidate(bookDetailProvider);
   ref.invalidate(readingBooksProvider);
   ref.invalidate(toReadBooksProvider);
   ref.invalidate(completedBooksProvider);
@@ -149,6 +191,8 @@ void refreshAllBookProviders(WidgetRef ref) {
   ref.invalidate(bookTypesProvider);
   ref.invalidate(readingFormatsProvider);
   ref.invalidate(bookSourcesProvider);
+  ref.invalidate(bookCountriesProvider);
+  ref.invalidate(bookSeriesProvider);
   ref.invalidate(bookStatsProvider);
   ref.invalidate(bookChartFullStatsProvider);
   ref.invalidate(categoryManagementListProvider('genres'));
@@ -158,8 +202,8 @@ void refreshAllBookProviders(WidgetRef ref) {
 }
 
 void resetBookFilters(WidgetRef ref) {
-  ref.read(bookSearchQueryProvider.notifier).state = '';
-  ref.read(bookSelectedGenreFilterProvider.notifier).state = null;
-  ref.read(bookSelectedTypeFilterProvider.notifier).state = null;
-  ref.read(bookSelectedFormatFilterProvider.notifier).state = null;
+  ref.read(bookDraftFiltersProvider.notifier).state =
+      const BookFilterSelection();
+  ref.read(bookAppliedFiltersProvider.notifier).state =
+      const BookFilterSelection();
 }

@@ -7,7 +7,6 @@ import 'package:intl/intl.dart';
 import 'package:expense_manager/core/utils/book_utils.dart';
 import 'package:expense_manager/data/repositories/book_repository.dart';
 import 'package:expense_manager/features/book/domain/models/book.dart';
-import 'package:expense_manager/features/book/domain/models/country_data.dart';
 import 'package:expense_manager/features/book/presentation/controllers/book_controller.dart';
 import 'package:expense_manager/features/book/presentation/pages/add_edit_book_page.dart';
 import 'package:expense_manager/features/book/presentation/theme/book_colors.dart';
@@ -173,7 +172,7 @@ class BookDetailPage extends ConsumerWidget {
             );
           }
 
-          final country = CountryData.getByCode(book.countryCode);
+          final country = book.country;
           final readingDays = BookUtils.calculateReadingDays(
             startDate: book.startDate,
             endDate: book.endDate,
@@ -386,6 +385,11 @@ class BookDetailPage extends ConsumerWidget {
                       'Dạng sách',
                       book.bookType?.name ?? 'Chưa nhập',
                       Icons.book_outlined,
+                    ),
+                    _buildInfoRow(
+                      'Bộ sách',
+                      book.series?.name ?? 'Không thuộc bộ nào',
+                      Icons.library_books_outlined,
                     ),
                     _buildInfoRow(
                       'Hình thức đọc',

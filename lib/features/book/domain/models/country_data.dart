@@ -1,13 +1,22 @@
 class CountryItem {
+  final int? id;
   final String code;
   final String name;
   final String flag;
 
   const CountryItem({
+    this.id,
     required this.code,
     required this.name,
     required this.flag,
   });
+
+  factory CountryItem.fromRow(Map<String, dynamic> row) => CountryItem(
+    id: row['id'] as int,
+    code: row['code'] as String,
+    name: row['name'] as String,
+    flag: row['flag'] as String,
+  );
 }
 
 class CountryData {

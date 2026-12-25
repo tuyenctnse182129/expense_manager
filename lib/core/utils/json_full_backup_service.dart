@@ -54,7 +54,8 @@ class JsonFullBackupService {
     if (decoded is! Map<String, dynamic> ||
         decoded['format'] != 'momoji-full-json' ||
         decoded['formatVersion'] != 1 ||
-        decoded['schemaVersion'] != db.schemaVersion ||
+        (decoded['schemaVersion'] != db.schemaVersion &&
+            decoded['schemaVersion'] != 24) ||
         decoded['main'] is! Map ||
         decoded['notebook'] is! Map ||
         decoded['files'] is! Map) {
@@ -92,7 +93,7 @@ class JsonFullBackupService {
       jsonEncode({
         'format': 'momoji-notebook',
         'formatVersion': 1,
-        'schemaVersion': db.schemaVersion,
+        'schemaVersion': decoded['schemaVersion'],
         'createdAt': decoded['exportedAt'],
         'dataSha256': sha256.convert(notebookData).toString(),
         'files': manifestFiles,
@@ -112,7 +113,7 @@ class JsonFullBackupService {
       jsonEncode({
         'format': 'momoji-full',
         'version': 1,
-        'schemaVersion': db.schemaVersion,
+        'schemaVersion': decoded['schemaVersion'],
         'createdAt': decoded['exportedAt'],
         'mainSha256': sha256.convert(mainBytes).toString(),
         'notebookSha256': sha256.convert(notebookBytes).toString(),
