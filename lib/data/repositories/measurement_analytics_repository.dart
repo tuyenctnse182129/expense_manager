@@ -4,17 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
 
 class MeasurementRange {
-  MeasurementRange(this.start, this.end)
+  MeasurementRange(this.start, this.end, {this.endExclusive = false})
     : assert(start == null || end == null || !start.isAfter(end));
   final DateTime? start;
   final DateTime? end;
+  final bool endExclusive;
   List<Variable> get variables => [
     if (start != null) Variable.withInt(start!.millisecondsSinceEpoch),
     if (end != null) Variable.withInt(end!.millisecondsSinceEpoch),
   ];
   String where(String column) => [
     if (start != null) '$column>=?',
-    if (end != null) '$column<=?',
+    if (end != null) '$column${endExclusive ? '<' : '<='}?',
   ].join(' AND ');
 }
 
@@ -30,7 +31,7 @@ class MeasurementAnalyticsRepository {
         .getSingle();
     final rows = await db
         .customSelect(
-          'WITH ranked AS (SELECT m.id,m.name,m.icon,m.unit,m.precision,v.value,COALESCE(v.unit,m.unit) AS measured_unit,s.measured_at,ROW_NUMBER() OVER(PARTITION BY m.id ORDER BY s.measured_at DESC,s.created_at DESC,v.id DESC) AS rn FROM body_metrics m JOIN body_metric_groups g ON g.id=m.group_id JOIN measurement_values v ON v.metric_id=m.id JOIN measurement_sessions s ON s.id=v.session_id WHERE $_active) SELECT id,name,icon,unit,precision,MAX(CASE WHEN rn=1 THEN value END) AS latest_value,MAX(CASE WHEN rn=1 THEN measured_unit END) AS latest_unit,MAX(CASE WHEN rn=1 THEN measured_at END) AS latest_at,MAX(CASE WHEN rn=2 THEN value END) AS previous_value FROM ranked WHERE rn<=2 GROUP BY id,name,icon,unit,precision ORDER BY name',
+          'WITH ranked AS (SELECT m.id,m.name,m.icon,m.unit,m.precision,g.name AS group_name,sg.name AS subgroup_name,v.value,COALESCE(v.unit,m.unit) AS measured_unit,s.measured_at,ROW_NUMBER() OVER(PARTITION BY m.id ORDER BY s.measured_at DESC,s.created_at DESC,v.id DESC) AS rn FROM body_metrics m JOIN body_metric_groups g ON g.id=m.group_id LEFT JOIN body_metric_subgroups sg ON sg.id=m.subgroup_id JOIN measurement_values v ON v.metric_id=m.id JOIN measurement_sessions s ON s.id=v.session_id WHERE $_active) SELECT id,name,icon,unit,precision,group_name,subgroup_name,MAX(CASE WHEN rn=1 THEN value END) AS latest_value,MAX(CASE WHEN rn=1 THEN measured_unit END) AS latest_unit,MAX(CASE WHEN rn=1 THEN measured_at END) AS latest_at,MAX(CASE WHEN rn=2 THEN value END) AS previous_value FROM ranked WHERE rn<=2 GROUP BY id,name,icon,unit,precision,group_name,subgroup_name ORDER BY group_name,subgroup_name,name',
         )
         .get();
     return {...counts.data, 'latest': rows.map((r) => r.data).toList()};
@@ -39,7 +40,7 @@ class MeasurementAnalyticsRepository {
   Future<List<Map<String, dynamic>>> trackedMetrics() async =>
       (await db
               .customSelect(
-                'SELECT m.id,m.name,m.icon,m.unit,m.precision FROM body_metrics m JOIN body_metric_groups g ON g.id=m.group_id WHERE $_active ORDER BY g.sort_order,m.sort_order,m.name',
+                'SELECT m.id,m.name,m.icon,m.unit,m.precision,g.id AS group_id,g.name AS group_name,g.icon AS group_icon,sg.id AS subgroup_id,sg.name AS subgroup_name,sg.icon AS subgroup_icon FROM body_metrics m JOIN body_metric_groups g ON g.id=m.group_id LEFT JOIN body_metric_subgroups sg ON sg.id=m.subgroup_id WHERE $_active ORDER BY g.sort_order,sg.sort_order,m.sort_order,m.name',
               )
               .get())
           .map((r) => r.data)

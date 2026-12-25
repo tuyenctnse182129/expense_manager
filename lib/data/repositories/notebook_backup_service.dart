@@ -11,6 +11,8 @@ import '../../core/database/app_database.dart';
 import '../../core/database/ingredient_catalog.dart';
 import '../../core/database/legacy_catalog_cleanup_v21.dart';
 import '../../core/database/remove_dry_food_v22.dart';
+import '../../core/database/body_metric_catalog_v23.dart';
+import '../../core/database/body_metric_guides_v24.dart';
 
 class NotebookBackupPreview {
   const NotebookBackupPreview(
@@ -43,6 +45,7 @@ class NotebookBackupService {
     'recipe_tags',
     'media_assets',
     'body_metric_groups',
+    'body_metric_subgroups',
     'body_metrics',
     'measurement_presets',
     'recipes',
@@ -73,6 +76,7 @@ class NotebookBackupService {
     'measurement_sessions',
     'measurement_presets',
     'body_metrics',
+    'body_metric_subgroups',
     'body_metric_groups',
     'ingredients',
     'ingredient_categories',
@@ -85,7 +89,11 @@ class NotebookBackupService {
     'recipe_categories': [('parent_id', 'recipe_categories')],
     'ingredients': [('group_id', 'ingredient_groups')],
     'ingredient_categories': [('parent_id', 'ingredient_categories')],
-    'body_metrics': [('group_id', 'body_metric_groups')],
+    'body_metric_subgroups': [('group_id', 'body_metric_groups')],
+    'body_metrics': [
+      ('group_id', 'body_metric_groups'),
+      ('subgroup_id', 'body_metric_subgroups'),
+    ],
     'recipes': [
       ('category_id', 'recipe_categories'),
       ('cover_media_id', 'media_assets'),
@@ -226,7 +234,9 @@ class NotebookBackupService {
         manifest['formatVersion'] != formatVersion)
       throw const FormatException('Phiên bản backup không được hỗ trợ');
     if (manifest['schemaVersion'] != db.schemaVersion &&
+        manifest['schemaVersion'] != 23 &&
         manifest['schemaVersion'] != 21 &&
+        manifest['schemaVersion'] != 22 &&
         manifest['schemaVersion'] != 20 &&
         manifest['schemaVersion'] != 19 &&
         manifest['schemaVersion'] != 18)
@@ -240,6 +250,8 @@ class NotebookBackupService {
       jsonDecode(utf8.decode(dataBytes)) as Map,
     );
     if (manifest['schemaVersion'] == 18) raw['ingredient_categories'] = [];
+    if ((manifest['schemaVersion'] as int) < 23)
+      raw['body_metric_subgroups'] = [];
     if (manifest['schemaVersion'] == 18 || manifest['schemaVersion'] == 19) {
       raw['measurement_unit_groups'] = [];
     }
@@ -256,6 +268,8 @@ class NotebookBackupService {
       final schema = await db.customSelect('PRAGMA table_info($table)').get();
       final columns = schema.map((r) => r.read<String>('name')).toSet();
       for (final row in data[table]!) {
+        if ((manifest['schemaVersion'] as int) < 23 && table == 'body_metrics')
+          row['subgroup_id'] = null;
         if ((manifest['schemaVersion'] as int) <= 20 && table == 'recipes') {
           row.remove('notes');
         }
@@ -459,6 +473,8 @@ class NotebookBackupService {
         }
         await cleanupLegacyCatalogV21(db);
         await removeDryFoodBranchV22(db);
+        await upgradeBodyMetricCatalogV23(db);
+        await seedBodyMetricGuides(db);
         final violations = await db
             .customSelect('PRAGMA foreign_key_check')
             .get();

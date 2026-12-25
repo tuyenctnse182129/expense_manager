@@ -83,7 +83,7 @@ void main() {
       ],
     );
     final archive = await backup.createBackup();
-    expect((await backup.inspect(archive)).schemaVersion, 22);
+    expect((await backup.inspect(archive)).schemaVersion, 24);
     await backup.restore(archive);
     final roots = await db
         .customSelect(

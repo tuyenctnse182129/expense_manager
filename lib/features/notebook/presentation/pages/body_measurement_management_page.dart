@@ -13,6 +13,7 @@ class BodyMeasurementManagementPage extends ConsumerStatefulWidget {
 class _BodyMeasurementManagementPageState
     extends ConsumerState<BodyMeasurementManagementPage> {
   int revision = 0;
+  String? groupId, subgroupId;
   final search = TextEditingController();
   @override
   void dispose() {
@@ -30,6 +31,7 @@ class _BodyMeasurementManagementPageState
         key: ValueKey(revision),
         future: Future.wait([
           repo.groups(includeHidden: true),
+          repo.subgroups(),
           repo.metrics(includeHidden: true),
           repo.presets(includeHidden: true),
         ]),
@@ -40,7 +42,10 @@ class _BodyMeasurementManagementPageState
                   ? Text('${s.error}')
                   : const CircularProgressIndicator(),
             );
-          final groups = s.data![0], metrics = s.data![1], presets = s.data![2];
+          final groups = s.data![0],
+              subgroups = s.data![1],
+              metrics = s.data![2],
+              presets = s.data![3];
           bool matches(Map<String, dynamic> row) => '${row['name']}'
               .toLowerCase()
               .contains(search.text.trim().toLowerCase());
@@ -58,21 +63,72 @@ class _BodyMeasurementManagementPageState
                   ),
                 ),
               ),
-              _header('Nhóm chỉ số', () => _editGroup(repo)),
-              for (final g in groups.where(matches))
+              if (groupId != null)
+                ListTile(
+                  leading: const Icon(Icons.arrow_back),
+                  title: Text(
+                    '${groups.where((g) => g['id'] == groupId).firstOrNull?['name'] ?? ''}${subgroupId == null ? '' : ' › ${subgroups.where((g) => g['id'] == subgroupId).firstOrNull?['name'] ?? ''}'}',
+                  ),
+                  onTap: () => setState(() {
+                    if (subgroupId != null) {
+                      subgroupId = null;
+                    } else {
+                      groupId = null;
+                    }
+                  }),
+                ),
+              if (groupId == null)
+                _header('Nhóm chỉ số', () => _editGroup(repo)),
+              for (final g
+                  in groupId == null
+                      ? groups.where(matches)
+                      : <Map<String, dynamic>>[])
                 ListTile(
                   leading: Text('${g['icon']}'),
                   title: Text(
                     '${g['name']}${g['is_active'] == 0 ? ' · Đã ẩn' : ''}',
                   ),
                   subtitle: Text('${g['description'] ?? ''}'),
+                  onTap: () => setState(() {
+                    groupId = g['id'] as String;
+                    subgroupId = null;
+                  }),
                   trailing: _actions(
+                    delete: true,
                     onEdit: () => _editGroup(repo, g),
-                    onToggle: () => _toggle(repo, 'body_metric_groups', g),
+                    onToggle: () => _delete(repo, 'body_metric_groups', g),
                   ),
                 ),
-              _header('Chỉ số', () => _editMetric(repo, groups)),
-              for (final m in metrics.where(matches))
+              if (groupId == 'body-clothes' && subgroupId == null)
+                _header('Nhóm con', () => _editSubgroup(repo)),
+              for (final g
+                  in groupId == 'body-clothes' && subgroupId == null
+                      ? subgroups.where(matches)
+                      : <Map<String, dynamic>>[])
+                ListTile(
+                  leading: Text('${g['icon']}'),
+                  title: Text('${g['name']}'),
+                  onTap: () => setState(() => subgroupId = g['id'] as String),
+                  trailing: _actions(
+                    delete: true,
+                    onEdit: () => _editSubgroup(repo, g),
+                    onToggle: () => _delete(repo, 'body_metric_subgroups', g),
+                  ),
+                ),
+              if (groupId != null &&
+                  (groupId != 'body-clothes' || subgroupId != null))
+                _header('Chỉ số', () => _editMetric(repo, groups)),
+              for (final m
+                  in groupId != null &&
+                          (groupId != 'body-clothes' || subgroupId != null)
+                      ? metrics.where(
+                          (m) =>
+                              m['group_id'] == groupId &&
+                              (groupId != 'body-clothes' ||
+                                  m['subgroup_id'] == subgroupId) &&
+                              matches(m),
+                        )
+                      : <Map<String, dynamic>>[])
                 ListTile(
                   leading: Text('${m['icon']}'),
                   title: Text(
@@ -88,14 +144,19 @@ class _BodyMeasurementManagementPageState
                         icon: const Icon(Icons.menu_book_outlined),
                       ),
                       _actions(
+                        delete: true,
                         onEdit: () => _editMetric(repo, groups, m),
-                        onToggle: () => _toggle(repo, 'body_metrics', m),
+                        onToggle: () => _delete(repo, 'body_metrics', m),
                       ),
                     ],
                   ),
                 ),
-              _header('Preset', () => _editPreset(repo, metrics)),
-              for (final p in presets.where(matches))
+              if (groupId == null)
+                _header('Preset', () => _editPreset(repo, metrics)),
+              for (final p
+                  in groupId == null
+                      ? presets.where(matches)
+                      : <Map<String, dynamic>>[])
                 ListTile(
                   leading: Text('${p['icon']}'),
                   title: Text(
@@ -125,6 +186,7 @@ class _BodyMeasurementManagementPageState
     ),
   );
   Widget _actions({
+    bool delete = false,
     required VoidCallback onEdit,
     required VoidCallback onToggle,
   }) => Row(
@@ -133,10 +195,95 @@ class _BodyMeasurementManagementPageState
       IconButton(onPressed: onEdit, icon: const Icon(Icons.edit_outlined)),
       IconButton(
         onPressed: onToggle,
-        icon: const Icon(Icons.visibility_off_outlined),
+        icon: Icon(
+          delete ? Icons.delete_outline : Icons.visibility_off_outlined,
+        ),
       ),
     ],
   );
+  Future<void> _delete(
+    BodyMeasurementRepository repo,
+    String table,
+    Map<String, dynamic> row,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xóa danh mục?'),
+        content: Text(
+          'Xóa vĩnh viễn ${row['name']} và toàn bộ dữ liệu đo liên quan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await repo.deleteCatalogItem(table, row['id'] as String);
+    reload();
+  }
+
+  Future<void> _editSubgroup(
+    BodyMeasurementRepository repo, [
+    Map<String, dynamic>? old,
+  ]) async {
+    final name = TextEditingController(text: old?['name'] as String?);
+    final icon = TextEditingController(text: old?['icon'] as String? ?? '👕');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(old == null ? 'Thêm nhóm con' : 'Sửa nhóm con'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: name,
+              decoration: const InputDecoration(labelText: 'Tên nhóm con'),
+            ),
+            TextField(
+              controller: icon,
+              decoration: const InputDecoration(labelText: 'Emoji'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              try {
+                await repo.saveSubgroup(
+                  id: old?['id'] as String?,
+                  name: name.text,
+                  icon: icon.text,
+                  sortOrder: old?['sort_order'] as int? ?? 0,
+                );
+                if (ctx.mounted) Navigator.pop(ctx);
+                reload();
+              } catch (e) {
+                if (ctx.mounted)
+                  ScaffoldMessenger.of(ctx)
+                      .showSnackBar(SnackBar(content: Text('$e')));
+              }
+            },
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    );
+    name.dispose();
+    icon.dispose();
+  }
+
   Future<void> _toggle(
     BodyMeasurementRepository repo,
     String table,
@@ -236,7 +383,10 @@ class _BodyMeasurementManagementPageState
         ),
         unit = TextEditingController(text: old?['unit'] as String? ?? 'cm'),
         order = TextEditingController(text: '${old?['sort_order'] ?? 0}');
-    String group = old?['group_id'] as String? ?? groups.first['id'] as String;
+    String group =
+        old?['group_id'] as String? ?? groupId ?? groups.first['id'] as String;
+    String? sub = old?['subgroup_id'] as String? ?? subgroupId;
+    final subgroups = await repo.subgroups(groupId: 'body-clothes');
     int precision = old?['precision'] as int? ?? 1;
     await showDialog<void>(
       context: context,
@@ -265,8 +415,32 @@ class _BodyMeasurementManagementPageState
                         child: Text('${g['icon']} ${g['name']}'),
                       ),
                   ],
-                  onChanged: (v) => refresh(() => group = v ?? group),
+                  onChanged: (v) => refresh(() {
+                    group = v ?? group;
+                    sub = group == 'body-clothes'
+                        ? (subgroups.isEmpty
+                              ? null
+                              : subgroups.first['id'] as String)
+                        : null;
+                  }),
                 ),
+                if (group == 'body-clothes')
+                  DropdownButtonFormField<String>(
+                    initialValue:
+                        sub ??
+                        (subgroups.isEmpty
+                            ? null
+                            : subgroups.first['id'] as String),
+                    decoration: const InputDecoration(labelText: 'Nhóm con'),
+                    items: [
+                      for (final g in subgroups)
+                        DropdownMenuItem(
+                          value: g['id'] as String,
+                          child: Text('${g['icon']} ${g['name']}'),
+                        ),
+                    ],
+                    onChanged: (v) => refresh(() => sub = v),
+                  ),
                 TextField(
                   controller: description,
                   decoration: const InputDecoration(labelText: 'Mô tả'),
@@ -305,6 +479,12 @@ class _BodyMeasurementManagementPageState
                   await repo.saveMetric(
                     id: old?['id'] as String?,
                     groupId: group,
+                    subgroupId: group == 'body-clothes'
+                        ? (sub ??
+                              (subgroups.isEmpty
+                                  ? null
+                                  : subgroups.first['id'] as String))
+                        : null,
                     name: name.text,
                     icon: icon.text,
                     unit: unit.text,

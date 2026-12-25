@@ -32,9 +32,20 @@ class BodyMeasurementRepository {
               .get())
           .map((r) => r.data)
           .toList();
+  Future<List<Map<String, dynamic>>> subgroups({String? groupId}) async {
+    final rows = await db
+        .customSelect(
+          'SELECT * FROM body_metric_subgroups ${groupId == null ? '' : 'WHERE group_id=?'} ORDER BY sort_order,name',
+          variables: groupId == null ? [] : [Variable.withString(groupId)],
+        )
+        .get();
+    return rows.map((r) => r.data).toList();
+  }
+
   Future<List<Map<String, dynamic>>> metrics({
     String query = '',
     String? groupId,
+    String? subgroupId,
     bool includeHidden = false,
     String sort = 'name',
   }) async {
@@ -49,12 +60,16 @@ class BodyMeasurementRepository {
       where.add('m.group_id=?');
       args.add(groupId);
     }
+    if (subgroupId != null) {
+      where.add('m.subgroup_id=?');
+      args.add(subgroupId);
+    }
     final order = sort == 'updated'
         ? 'COALESCE((SELECT MAX(s.measured_at) FROM measurement_values v JOIN measurement_sessions s ON s.id=v.session_id WHERE v.metric_id=m.id),0) DESC,m.name'
         : 'g.sort_order,m.sort_order,m.name';
     final rows = await db
         .customSelect(
-          'SELECT m.*,g.name AS group_name,g.icon AS group_icon,(SELECT v.value FROM measurement_values v JOIN measurement_sessions s ON s.id=v.session_id WHERE v.metric_id=m.id ORDER BY s.measured_at DESC,s.created_at DESC LIMIT 1) AS latest_value,(SELECT COALESCE(v.unit,m.unit) FROM measurement_values v JOIN measurement_sessions s ON s.id=v.session_id WHERE v.metric_id=m.id ORDER BY s.measured_at DESC,s.created_at DESC LIMIT 1) AS latest_unit,(SELECT s.measured_at FROM measurement_values v JOIN measurement_sessions s ON s.id=v.session_id WHERE v.metric_id=m.id ORDER BY s.measured_at DESC,s.created_at DESC LIMIT 1) AS latest_at FROM body_metrics m LEFT JOIN body_metric_groups g ON g.id=m.group_id ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} ORDER BY $order',
+          'SELECT m.*,g.name AS group_name,g.icon AS group_icon,sg.name AS subgroup_name,sg.icon AS subgroup_icon,(SELECT v.value FROM measurement_values v JOIN measurement_sessions s ON s.id=v.session_id WHERE v.metric_id=m.id ORDER BY s.measured_at DESC,s.created_at DESC LIMIT 1) AS latest_value,(SELECT COALESCE(v.unit,m.unit) FROM measurement_values v JOIN measurement_sessions s ON s.id=v.session_id WHERE v.metric_id=m.id ORDER BY s.measured_at DESC,s.created_at DESC LIMIT 1) AS latest_unit,(SELECT s.measured_at FROM measurement_values v JOIN measurement_sessions s ON s.id=v.session_id WHERE v.metric_id=m.id ORDER BY s.measured_at DESC,s.created_at DESC LIMIT 1) AS latest_at FROM body_metrics m LEFT JOIN body_metric_groups g ON g.id=m.group_id LEFT JOIN body_metric_subgroups sg ON sg.id=m.subgroup_id ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} ORDER BY $order',
           variables: _args(args),
         )
         .get();
@@ -84,6 +99,7 @@ class BodyMeasurementRepository {
   Future<void> saveMetric({
     String? id,
     required String groupId,
+    String? subgroupId,
     required String name,
     required String icon,
     required String unit,
@@ -97,6 +113,16 @@ class BodyMeasurementRepository {
         precision > 6)
       throw ArgumentError('Tên, đơn vị hoặc độ chính xác không hợp lệ');
     final old = id == null ? null : await metric(id);
+    if ((groupId == 'body-clothes') != (subgroupId != null)) {
+      throw ArgumentError(
+        'Trang phục cần nhóm con; nhóm khác không dùng nhóm con',
+      );
+    }
+    if (subgroupId != null &&
+        !(await subgroups(groupId: groupId))
+            .any((s) => s['id'] == subgroupId)) {
+      throw ArgumentError('Nhóm con không hợp lệ');
+    }
     if (old != null && old['unit'] != unit.trim()) {
       final used = await db
           .customSelect(
@@ -111,7 +137,7 @@ class BodyMeasurementRepository {
     }
     final key = id ?? _id(), now = _now;
     await db.customStatement(
-      'INSERT INTO body_metrics(id,group_id,name,icon,unit,is_active,created_at,updated_at,description,sort_order,precision) VALUES(?,?,?,?,?,1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET group_id=excluded.group_id,name=excluded.name,icon=excluded.icon,unit=excluded.unit,description=excluded.description,sort_order=excluded.sort_order,precision=excluded.precision,updated_at=excluded.updated_at',
+      'INSERT INTO body_metrics(id,group_id,name,icon,unit,is_active,created_at,updated_at,description,sort_order,precision,subgroup_id) VALUES(?,?,?,?,?,1,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET group_id=excluded.group_id,subgroup_id=excluded.subgroup_id,name=excluded.name,icon=excluded.icon,unit=excluded.unit,description=excluded.description,sort_order=excluded.sort_order,precision=excluded.precision,updated_at=excluded.updated_at',
       [
         key,
         groupId,
@@ -123,8 +149,82 @@ class BodyMeasurementRepository {
         description,
         sortOrder,
         precision,
+        subgroupId,
       ],
     );
+  }
+
+  Future<void> saveSubgroup({
+    String? id,
+    required String name,
+    required String icon,
+    int sortOrder = 0,
+  }) async {
+    if (name.trim().isEmpty)
+      throw ArgumentError('Tên nhóm con không được trống');
+    final now = _now;
+    await db.customStatement(
+      'INSERT INTO body_metric_subgroups(id,group_id,name,icon,is_active,sort_order,created_at,updated_at) VALUES(?,?,?,?,1,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,icon=excluded.icon,sort_order=excluded.sort_order,updated_at=excluded.updated_at',
+      [
+        id ?? _id(),
+        'body-clothes',
+        name.trim(),
+        icon.trim(),
+        sortOrder,
+        now,
+        now,
+      ],
+    );
+  }
+
+  Future<void> deleteCatalogItem(String table, String id) async {
+    if (!{
+      'body_metric_groups',
+      'body_metric_subgroups',
+      'body_metrics',
+    }.contains(table))
+      throw ArgumentError(table);
+    await db.transaction(() async {
+      final metricIds = table == 'body_metrics'
+          ? [id]
+          : (await db
+                    .customSelect(
+                      table == 'body_metric_groups'
+                          ? 'SELECT id FROM body_metrics WHERE group_id=?'
+                          : 'SELECT id FROM body_metrics WHERE subgroup_id=?',
+                      variables: [Variable.withString(id)],
+                    )
+                    .get())
+                .map((r) => r.read<String>('id'))
+                .toList();
+      for (final metricId in metricIds) {
+        await db.customStatement(
+          'DELETE FROM measurement_values WHERE metric_id=?',
+          [metricId],
+        );
+        await db.customStatement(
+          'DELETE FROM measurement_preset_items WHERE metric_id=?',
+          [metricId],
+        );
+        await db.customStatement(
+          'DELETE FROM body_metric_guides WHERE metric_id=?',
+          [metricId],
+        );
+        await db.customStatement('DELETE FROM body_metrics WHERE id=?', [
+          metricId,
+        ]);
+      }
+      await db.customStatement(
+        'DELETE FROM measurement_sessions WHERE id NOT IN (SELECT session_id FROM measurement_values)',
+      );
+      if (table == 'body_metric_groups')
+        await db.customStatement(
+          'DELETE FROM body_metric_subgroups WHERE group_id=?',
+          [id],
+        );
+      if (table != 'body_metrics')
+        await db.customStatement('DELETE FROM $table WHERE id=?', [id]);
+    });
   }
 
   Future<void> setActive(String table, String id, bool active) async {
@@ -307,6 +407,17 @@ class BodyMeasurementRepository {
               )
               .getSingleOrNull())
           ?.data;
+  Future<void> updateGuideText({
+    required String metricId,
+    required String steps,
+    required String tips,
+  }) async {
+    await db.customStatement(
+      'UPDATE body_metric_guides SET steps=?,tips=?,updated_at=? WHERE metric_id=?',
+      [steps, tips, _now, metricId],
+    );
+  }
+
   Future<void> saveGuide({
     required String metricId,
     required String title,
@@ -322,7 +433,7 @@ class BodyMeasurementRepository {
   }) async {
     final now = _now;
     await db.customStatement(
-      'INSERT INTO body_metric_guides(id,metric_id,title,content,created_at,updated_at,tools,posture,placement,steps,tips,image_source,image_path,image_url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,content=excluded.content,updated_at=excluded.updated_at,tools=excluded.tools,posture=excluded.posture,placement=excluded.placement,steps=excluded.steps,tips=excluded.tips,image_source=excluded.image_source,image_path=excluded.image_path,image_url=excluded.image_url',
+      'INSERT INTO body_metric_guides(id,metric_id,title,content,created_at,updated_at,tools,posture,placement,steps,tips,image_source,image_path,image_url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(metric_id) DO UPDATE SET title=excluded.title,content=excluded.content,updated_at=excluded.updated_at,tools=excluded.tools,posture=excluded.posture,placement=excluded.placement,steps=excluded.steps,tips=excluded.tips,image_source=excluded.image_source,image_path=excluded.image_path,image_url=excluded.image_url',
       [
         'guide-$metricId',
         metricId,

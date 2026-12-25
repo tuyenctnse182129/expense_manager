@@ -1,11 +1,12 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../data/repositories/measurement_analytics_repository.dart';
+import '../../domain/measurement_period.dart';
 import 'body_measurement_page.dart';
+import '../widgets/measurement_chart.dart';
+import '../widgets/measurement_history.dart';
 
 const _purple = Color(0xFF8C63DA), _pink = Color(0xFFFC8F8A);
 String _when(Object? epoch) => epoch == null
@@ -14,6 +15,10 @@ String _when(Object? epoch) => epoch == null
           .format(DateTime.fromMillisecondsSinceEpoch((epoch as num).toInt()));
 String _number(Object? n, int precision) =>
     n == null ? '—' : (n as num).toDouble().toStringAsFixed(precision);
+String _day(Object? epoch) => epoch == null
+    ? 'Chưa đo'
+    : DateFormat('dd/MM/yyyy')
+          .format(DateTime.fromMillisecondsSinceEpoch((epoch as num).toInt()));
 
 class MeasurementAnalyticsPage extends ConsumerStatefulWidget {
   const MeasurementAnalyticsPage({super.key});
@@ -55,22 +60,31 @@ class _MeasurementAnalyticsPageState
             children: [
               Text(
                 'Tổng quan số đo',
-                style: Theme.of(context).textTheme.headlineSmall,
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: _purple),
               ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              Row(
                 children: [
-                  _summary('Phiên đo', '${data['sessions']}', Icons.event_note),
-                  _summary(
-                    'Đang theo dõi',
-                    '${data['metrics']}',
-                    Icons.straighten,
+                  Expanded(
+                    child: _summary(
+                      'Phiên đo',
+                      '${data['sessions']}',
+                      Icons.event_note,
+                    ),
                   ),
-                  _summary(
-                    'Đo gần nhất',
-                    _when(data['latest_at']),
-                    Icons.schedule,
+                  Expanded(
+                    child: _summary(
+                      'Đang theo dõi',
+                      '${data['metrics']}',
+                      Icons.straighten,
+                    ),
+                  ),
+                  Expanded(
+                    child: _summary(
+                      'Đo gần nhất',
+                      _day(data['latest_at']),
+                      Icons.schedule,
+                    ),
                   ),
                 ],
               ),
@@ -87,7 +101,8 @@ class _MeasurementAnalyticsPageState
               if (latest.isNotEmpty) ...[
                 Text(
                   'Giá trị mới nhất',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(color: _purple),
                 ),
                 for (final m in latest)
                   ListTile(
@@ -96,7 +111,9 @@ class _MeasurementAnalyticsPageState
                       style: const TextStyle(fontSize: 24),
                     ),
                     title: Text('${m['name']}'),
-                    subtitle: Text(_when(m['latest_at'])),
+                    subtitle: Text(
+                      '${m['group_name'] ?? ''}${m['subgroup_name'] == null ? '' : ' › ${m['subgroup_name']}'} · ${_when(m['latest_at'])}',
+                    ),
                     trailing: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.end,
@@ -143,29 +160,12 @@ class _MeasurementAnalyticsPageState
               const SizedBox(height: 20),
               Text(
                 'Thống kê từng chỉ số',
-                style: Theme.of(context).textTheme.titleLarge,
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: _purple),
               ),
               FutureBuilder<List<Map<String, dynamic>>>(
                 future: repo.trackedMetrics(),
-                builder: (context, ms) => Column(
-                  children: [
-                    for (final m in ms.data ?? [])
-                      ListTile(
-                        leading: Text('${m['icon']}'),
-                        title: Text('${m['name']}'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () async {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => MetricAnalyticsPage(metric: m),
-                            ),
-                          );
-                          reload();
-                        },
-                      ),
-                  ],
-                ),
+                builder: (context, ms) => _metricTree(ms.data ?? []),
               ),
             ],
           );
@@ -176,17 +176,141 @@ class _MeasurementAnalyticsPageState
 
   Widget _summary(String label, String value, IconData icon) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(icon, color: _purple),
-          Text(label),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: _purple, size: 15),
+              const SizedBox(width: 2),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10),
+                ),
+              ),
+            ],
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.center,
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+            ),
+          ),
         ],
       ),
     ),
   );
+
+  Widget _metricTree(List<Map<String, dynamic>> metrics) {
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final metric in metrics) {
+      groups.putIfAbsent(metric['group_id'] as String, () => []).add(metric);
+    }
+    return Column(
+      children: [
+        for (final rows in groups.values)
+          ListTile(
+            title: Text(
+              '${rows.first['group_icon']} ${rows.first['group_name']}',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showGroup(rows),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _showGroup(List<Map<String, dynamic>> rows) async {
+    String? subgroup;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, update) {
+          final subgroupRows = subgroup == null
+              ? rows
+              : rows.where((m) => m['subgroup_id'] == subgroup).toList();
+          final subgroups = <String, Map<String, dynamic>>{};
+          for (final m in rows) {
+            final id = m['subgroup_id'] as String?;
+            if (id != null) subgroups.putIfAbsent(id, () => m);
+          }
+          return AlertDialog(
+            title: Row(
+              children: [
+                if (subgroup != null)
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    tooltip: 'Quay lại',
+                    onPressed: () => update(() => subgroup = null),
+                  ),
+                Expanded(
+                  child: Text(
+                    subgroup == null
+                        ? '${rows.first['group_name']}'
+                        : '${subgroupRows.first['subgroup_name']}',
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Đóng',
+                  onPressed: () => Navigator.pop(dialogContext),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 420,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  if (subgroup == null) ...[
+                    for (final m in rows.where((m) => m['subgroup_id'] == null))
+                      ListTile(
+                        leading: Text('${m['icon']}'),
+                        title: Text('${m['name']}'),
+                        onTap: () => _openMetric(dialogContext, m),
+                      ),
+                    for (final entry in subgroups.entries)
+                      ListTile(
+                        leading: Text('${entry.value['subgroup_icon']}'),
+                        title: Text('${entry.value['subgroup_name']}'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => update(() => subgroup = entry.key),
+                      ),
+                  ] else
+                    for (final m in subgroupRows)
+                      ListTile(
+                        leading: Text('${m['icon']}'),
+                        title: Text('${m['name']}'),
+                        onTap: () => _openMetric(dialogContext, m),
+                      ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _openMetric(
+    BuildContext dialogContext,
+    Map<String, dynamic> metric,
+  ) async {
+    Navigator.pop(dialogContext);
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => MetricAnalyticsPage(metric: metric)),
+    );
+    if (mounted) reload();
+  }
 }
 
 class MetricAnalyticsPage extends ConsumerStatefulWidget {
@@ -198,10 +322,10 @@ class MetricAnalyticsPage extends ConsumerStatefulWidget {
 }
 
 class _MetricAnalyticsPageState extends ConsumerState<MetricAnalyticsPage> {
-  String period = 'all';
+  MeasurementPeriod period = MeasurementPeriod.all;
   MeasurementRange range = MeasurementRange(null, null);
   int revision = 0;
-  int? selected;
+  String? selectedId;
   late Future<Map<String, dynamic>> _statsFuture;
   @override
   void initState() {
@@ -218,59 +342,16 @@ class _MetricAnalyticsPageState extends ConsumerState<MetricAnalyticsPage> {
     revision++;
   }
 
-  void _setPeriod(String value) {
-    final now = DateTime.now();
-    DateTime? start;
-    switch (value) {
-      case '7d':
-        start = now.subtract(const Duration(days: 7));
-      case '30d':
-        start = now.subtract(const Duration(days: 30));
-      case '3m':
-        start = DateTime(now.year, now.month - 3, now.day);
-      case '6m':
-        start = DateTime(now.year, now.month - 6, now.day);
-      case '1y':
-        start = DateTime(now.year - 1, now.month, now.day);
-      default:
-        start = null;
-    }
+  void _setPeriod(MeasurementPeriod value) {
+    final bounds = value.bounds(DateTime.now());
     setState(() {
       period = value;
-      range = MeasurementRange(start, null);
-      selected = null;
-      _refreshStats();
-    });
-  }
-
-  Future<void> _custom() async {
-    final dates = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
-    );
-    if (dates == null || !mounted) return;
-    if (dates.start.isAfter(dates.end)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ngày bắt đầu phải trước ngày kết thúc')),
-      );
-      return;
-    }
-    setState(() {
-      period = 'custom';
       range = MeasurementRange(
-        dates.start,
-        DateTime(
-          dates.end.year,
-          dates.end.month,
-          dates.end.day,
-          23,
-          59,
-          59,
-          999,
-        ),
+        bounds.start,
+        bounds.endExclusive,
+        endExclusive: true,
       );
-      selected = null;
+      selectedId = null;
       _refreshStats();
     });
   }
@@ -279,7 +360,11 @@ class _MetricAnalyticsPageState extends ConsumerState<MetricAnalyticsPage> {
   Widget build(BuildContext context) {
     final metric = widget.metric, precision = metric['precision'] as int? ?? 1;
     return Scaffold(
-      appBar: AppBar(title: Text('${metric['icon']} ${metric['name']}')),
+      appBar: AppBar(
+        title: Text(
+          '${metric['icon']} ${metric['group_name'] ?? ''}${metric['subgroup_name'] == null ? '' : ' › ${metric['subgroup_name']}'} › ${metric['name']}',
+        ),
+      ),
       body: FutureBuilder<Map<String, dynamic>>(
         key: ValueKey(revision),
         future: _statsFuture,
@@ -295,32 +380,6 @@ class _MetricAnalyticsPageState extends ConsumerState<MetricAnalyticsPage> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Wrap(
-                spacing: 6,
-                children: [
-                  for (final entry in const [
-                    ('7d', '7 ngày'),
-                    ('30d', '30 ngày'),
-                    ('3m', '3 tháng'),
-                    ('6m', '6 tháng'),
-                    ('1y', '1 năm'),
-                    ('all', 'Toàn bộ'),
-                  ])
-                    ChoiceChip(
-                      label: Text(entry.$2),
-                      selected: period == entry.$1,
-                      onSelected: (_) => _setPeriod(entry.$1),
-                    ),
-                  ActionChip(
-                    label: Text(
-                      period == 'custom'
-                          ? '${_when(range.start?.millisecondsSinceEpoch)} – ${_when(range.end?.millisecondsSinceEpoch)}'
-                          : 'Tùy chỉnh',
-                    ),
-                    onPressed: _custom,
-                  ),
-                ],
-              ),
               if (points.isEmpty)
                 const Card(
                   child: Padding(
@@ -329,112 +388,135 @@ class _MetricAnalyticsPageState extends ConsumerState<MetricAnalyticsPage> {
                   ),
                 ),
               if (points.isNotEmpty) ...[
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
+                Row(
                   children: [
-                    _stat(
-                      'Mới nhất',
-                      stats['latest']['value'],
-                      precision,
-                      metric['unit'],
+                    Expanded(
+                      child: _stat(
+                        'Mới nhất',
+                        stats['latest']['value'],
+                        precision,
+                        metric['unit'],
+                      ),
                     ),
-                    _stat(
-                      'Lần trước',
-                      stats['previous']?['value'],
-                      precision,
-                      metric['unit'],
+                    Expanded(
+                      child: _stat(
+                        'Lần trước',
+                        stats['previous']?['value'],
+                        precision,
+                        metric['unit'],
+                      ),
                     ),
-                    _stat(
-                      'Thay đổi',
-                      stats['previous'] == null
-                          ? null
-                          : (stats['latest']['value'] as num) -
-                                (stats['previous']['value'] as num),
-                      precision,
-                      metric['unit'],
+                    Expanded(
+                      child: _stat(
+                        'Thay đổi',
+                        stats['previous'] == null
+                            ? null
+                            : (stats['latest']['value'] as num) -
+                                  (stats['previous']['value'] as num),
+                        precision,
+                        metric['unit'],
+                      ),
                     ),
-                    _stat('Nhỏ nhất', stats['min'], precision, metric['unit']),
-                    _stat('Lớn nhất', stats['max'], precision, metric['unit']),
-                    _stat(
-                      'Trung bình',
-                      stats['average'],
-                      precision,
-                      metric['unit'],
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _stat(
+                        'Nhỏ nhất',
+                        stats['min'],
+                        precision,
+                        metric['unit'],
+                      ),
+                    ),
+                    Expanded(
+                      child: _stat(
+                        'Lớn nhất',
+                        stats['max'],
+                        precision,
+                        metric['unit'],
+                      ),
+                    ),
+                    Expanded(
+                      child: _stat(
+                        'Trung bình',
+                        stats['average'],
+                        precision,
+                        metric['unit'],
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 20),
                 Text(
                   'Xu hướng theo thời gian · ${metric['unit']}',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(color: _purple),
                 ),
-                SizedBox(
+                MeasurementChart(
+                  points: points,
+                  precision: precision,
+                  selectedId: selectedId,
                   height: 220,
-                  child: LayoutBuilder(
-                    builder: (context, b) => GestureDetector(
-                      onTapDown: (details) {
-                        if (points.isEmpty) return;
-                        final width = b.maxWidth - 48;
-                        final min = (points.first['measured_at'] as int)
-                                .toDouble(),
-                            max = (points.last['measured_at'] as int)
-                                .toDouble();
-                        final t =
-                            min +
-                            (details.localPosition.dx - 32).clamp(0, width) /
-                                width *
-                                (max - min);
-                        var index = 0, best = double.infinity;
-                        for (var i = 0; i < points.length; i++) {
-                          final distance =
-                              ((points[i]['measured_at'] as int) - t).abs();
-                          if (distance < best) {
-                            best = distance;
-                            index = i;
-                          }
-                        }
-                        setState(() => selected = index);
-                      },
-                      child: CustomPaint(
-                        size: Size.infinite,
-                        painter: _TimeLinePainter(points, selected),
-                      ),
-                    ),
-                  ),
+                  onSelected: (id) => setState(() => selectedId = id),
                 ),
-                if (selected != null && selected! < points.length)
-                  Card(
-                    child: ListTile(
-                      title: Text(
-                        '${_number(points[selected!]['value'], precision)} ${points[selected!]['unit']}',
-                      ),
-                      subtitle: Text(_when(points[selected!]['measured_at'])),
-                    ),
-                  ),
                 const SizedBox(height: 12),
-                Text('Lịch sử', style: Theme.of(context).textTheme.titleMedium),
-                for (final p in points.reversed)
-                  ListTile(
-                    title: Text(
-                      '${_number(p['value'], precision)} ${p['unit']}',
+              ],
+              MeasurementHistory(
+                rows: points.reversed.toList(),
+                limit: 3,
+                title: 'Lịch sử',
+                selectedId: selectedId,
+                trailing: PopupMenuButton<MeasurementPeriod>(
+                  tooltip: 'Lọc theo',
+                  initialValue: period,
+                  onSelected: _setPeriod,
+                  itemBuilder: (_) => [
+                    for (final value in MeasurementPeriod.values)
+                      PopupMenuItem(value: value, child: Text(value.label)),
+                  ],
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
                     ),
-                    subtitle: Text(
-                      '${_when(p['measured_at'])}${(p['note'] as String?)?.isNotEmpty == true ? ' · ${p['note']}' : ''}',
+                    decoration: BoxDecoration(
+                      border: Border.all(color: _purple),
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                    onTap: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => MetricDetailPage(
-                            metricId: metric['id'] as String,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.filter_alt_outlined, size: 16),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            'Lọc theo: ${period.label}',
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                      );
-                      if (mounted) setState(_refreshStats);
-                    },
+                      ],
+                    ),
                   ),
-              ],
+                ),
+                itemBuilder: (context, p) => ListTile(
+                  title: Text('${_number(p['value'], precision)} ${p['unit']}'),
+                  subtitle: Text(
+                    '${_when(p['measured_at'])}${(p['note'] as String?)?.isNotEmpty == true ? ' · ${p['note']}' : ''}',
+                  ),
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            MetricDetailPage(metricId: metric['id'] as String),
+                      ),
+                    );
+                    if (mounted) setState(_refreshStats);
+                  },
+                ),
+              ),
             ],
           );
         },
@@ -447,101 +529,31 @@ class _MetricAnalyticsPageState extends ConsumerState<MetricAnalyticsPage> {
         child: Padding(
           padding: const EdgeInsets.all(10),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(label),
               Text(
-                value == null ? '—' : '${_number(value, precision)} $unit',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: _purple,
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.center,
+                child: Text(
+                  value == null ? '—' : '${_number(value, precision)} $unit',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: _purple,
+                  ),
                 ),
               ),
             ],
           ),
         ),
       );
-}
-
-class _TimeLinePainter extends CustomPainter {
-  _TimeLinePainter(this.points, this.selected);
-  final List<Map<String, dynamic>> points;
-  final int? selected;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final axis = Paint()
-      ..color = const Color(0x668C63DA)
-      ..strokeWidth = 1;
-    canvas.drawLine(
-      Offset(32, size.height - 24),
-      Offset(size.width - 16, size.height - 24),
-      axis,
-    );
-    if (points.isEmpty) return;
-    final times = points
-            .map((p) => (p['measured_at'] as num).toDouble())
-            .toList(),
-        values = points.map((p) => (p['value'] as num).toDouble()).toList();
-    final minT = times.first,
-        maxT = times.last,
-        minV = values.reduce((a, b) => a < b ? a : b),
-        maxV = values.reduce((a, b) => a > b ? a : b);
-    void label(String text, Offset offset) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: text,
-          style: const TextStyle(color: Color(0xFF77717F), fontSize: 10),
-        ),
-        textDirection: ui.TextDirection.ltr,
-      )..layout();
-      painter.paint(canvas, offset);
-    }
-
-    label(
-      DateFormat('dd/MM/yy')
-          .format(DateTime.fromMillisecondsSinceEpoch(minT.toInt())),
-      Offset(32, size.height - 18),
-    );
-    if (maxT != minT)
-      label(
-        DateFormat('dd/MM/yy')
-            .format(DateTime.fromMillisecondsSinceEpoch(maxT.toInt())),
-        Offset(size.width - 68, size.height - 18),
-      );
-    label(maxV.toStringAsFixed(1), const Offset(0, 4));
-    label(minV.toStringAsFixed(1), Offset(0, size.height - 42));
-    Offset point(int i) => Offset(
-      32 +
-          (maxT == minT ? .5 : (times[i] - minT) / (maxT - minT)) *
-              (size.width - 48),
-      12 +
-          (maxV == minV ? .5 : 1 - (values[i] - minV) / (maxV - minV)) *
-              (size.height - 48),
-    );
-    final line = Paint()
-      ..color = _purple
-      ..strokeWidth = 2
-      ..style = PaintingStyle.stroke;
-    final path = Path();
-    for (var i = 0; i < points.length; i++) {
-      final xy = point(i);
-      if (i == 0)
-        path.moveTo(xy.dx, xy.dy);
-      else
-        path.lineTo(xy.dx, xy.dy);
-    }
-    canvas.drawPath(path, line);
-    for (var i = 0; i < points.length; i++)
-      canvas.drawCircle(
-        point(i),
-        selected == i ? 6 : 4,
-        Paint()..color = selected == i ? _pink : _purple,
-      );
-  }
-
-  @override
-  bool shouldRepaint(covariant _TimeLinePainter old) =>
-      old.points != points || old.selected != selected;
 }
 
 class MeasurementComparisonPage extends ConsumerStatefulWidget {
@@ -724,7 +736,7 @@ class _MeasurementComparisonPageState
                 CheckboxListTile(
                   value: selected.contains(metric['id']),
                   title: Text(
-                    '${metric['icon']} ${metric['name']} · ${metric['unit']}',
+                    '${metric['icon']} ${metric['group_name'] ?? ''}${metric['subgroup_name'] == null ? '' : ' › ${metric['subgroup_name']}'} › ${metric['name']} · ${metric['unit']}',
                   ),
                   onChanged: (v) => setState(() {
                     if (v == true)

@@ -14,7 +14,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../data/repositories/notebook_repository.dart';
 import '../../../../data/repositories/recipe_media_repository.dart';
 import '../widgets/recipe_media_gallery.dart';
-import 'body_measurement_page.dart';
+import 'body_measurement_catalog_page.dart';
 import 'body_measurement_management_page.dart';
 import 'measurement_analytics_page.dart';
 import 'notebook_storage_page.dart';
@@ -80,7 +80,7 @@ class _NotebookMiniAppPageState extends State<NotebookMiniAppPage> {
       ),
       body: switch (_selected) {
         0 => const RecipeListPage(),
-        1 => const BodyMeasurementPage(),
+        1 => const BodyMeasurementCatalogPage(),
         2 => const MeasurementAnalyticsPage(),
         3 => const NotebookManagementPage(),
         _ => _Placeholder(title: _tabs[_selected], icon: _icons[_selected]),

@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../data/repositories/body_measurement_repository.dart';
+import '../../domain/measurement_period.dart';
+import '../widgets/measurement_chart.dart';
+import '../widgets/measurement_history.dart';
 
 const _purple = Color(0xFF8C63DA);
 String _date(Object? epoch) => epoch == null
@@ -394,7 +397,22 @@ class MetricDetailPage extends ConsumerStatefulWidget {
 
 class _MetricDetailPageState extends ConsumerState<MetricDetailPage> {
   int revision = 0;
+  MeasurementPeriod period = MeasurementPeriod.all;
+  String? selectedId;
   void reload() => setState(() => revision++);
+  Future<void> _showGuide(
+    BuildContext context,
+    BodyMeasurementRepository repo,
+    Map<String, dynamic> metric,
+    Map<String, dynamic> guide,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _GuideDialog(metric: metric, guide: guide, repo: repo),
+    );
+    if (mounted) reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final repo = ref.read(bodyMeasurementRepositoryProvider);
@@ -420,7 +438,14 @@ class _MetricDetailPageState extends ConsumerState<MetricDetailPage> {
                       ? Text('${s.error}')
                       : const CircularProgressIndicator(),
                 );
-              final history = s.data!;
+              final history = s.data!
+                  .where(
+                    (row) => period.containsEpoch(
+                      row['measured_at'] as int,
+                      DateTime.now(),
+                    ),
+                  )
+                  .toList();
               final precision = (metric['precision'] as int?) ?? 1;
               final latest = history.firstOrNull,
                   previous = history.length > 1 ? history[1] : null;
@@ -431,10 +456,29 @@ class _MetricDetailPageState extends ConsumerState<MetricDetailPage> {
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Text(
-                    '${metric['icon']} ${metric['name']}',
-                    style: Theme.of(context).textTheme.headlineSmall,
+                  Center(
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        Text(
+                          '${metric['icon']}',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        Text(
+                          '${metric['name']}',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: const Color(0xFFFC8F8A),
+                              ),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(height: 24),
                   Text(
                     'Mới nhất: ${latest == null ? 'Chưa có dữ liệu' : '${_value(latest['value'], precision)} ${latest['display_unit']} · ${_date(latest['measured_at'])}'}',
                   ),
@@ -445,74 +489,85 @@ class _MetricDetailPageState extends ConsumerState<MetricDetailPage> {
                     'Thay đổi: ${delta == null ? '—' : '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(precision)} ${metric['unit']}'}',
                   ),
                   const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      await _editValue(context, repo, metric, null);
-                      reload();
-                    },
-                    icon: const Icon(Icons.add),
-                    label: const Text('Thêm lần đo'),
+                  FutureBuilder<Map<String, dynamic>?>(
+                    future: repo.guide(widget.metricId),
+                    builder: (context, guideSnapshot) => Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton.icon(
+                            onPressed: () async {
+                              await _editValue(context, repo, metric, null);
+                              reload();
+                            },
+                            icon: const Icon(Icons.add),
+                            label: const Text('Thêm lần đo'),
+                          ),
+                        ),
+                        if (guideSnapshot.data != null) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFFFC8F8A),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                              ),
+                              onPressed: () => _showGuide(
+                                context,
+                                repo,
+                                metric,
+                                guideSnapshot.data!,
+                              ),
+                              child: const Text(
+                                'Hướng dẫn',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 20),
                   Text(
                     'Biểu đồ',
-                    style: Theme.of(context).textTheme.titleMedium,
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: _purple),
                   ),
-                  SizedBox(
-                    height: 150,
-                    child: CustomPaint(
-                      painter: _MetricChart(
-                        history.reversed
-                            .map((x) => (x['value'] as num).toDouble())
-                            .toList(),
+                  MeasurementChart(
+                    points: history.reversed.toList(),
+                    precision: precision,
+                    selectedId: selectedId,
+                    onSelected: (id) => setState(() => selectedId = id),
+                  ),
+                  MeasurementHistory(
+                    rows: history,
+                    limit: 4,
+                    title: 'Lịch sử đo',
+                    selectedId: selectedId,
+                    trailing: PopupMenuButton<MeasurementPeriod>(
+                      tooltip: 'Lọc lịch sử',
+                      initialValue: period,
+                      onSelected: (value) => setState(() {
+                        period = value;
+                        selectedId = null;
+                      }),
+                      itemBuilder: (_) => [
+                        for (final value in MeasurementPeriod.values)
+                          PopupMenuItem(value: value, child: Text(value.label)),
+                      ],
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(period.label),
+                          const Icon(Icons.arrow_drop_down),
+                        ],
                       ),
                     ),
-                  ),
-                  FutureBuilder<Map<String, dynamic>?>(
-                    future: repo.guide(widget.metricId),
-                    builder: (context, g) {
-                      final guide = g.data;
-                      if (guide == null)
-                        return const ListTile(
-                          title: Text('Chưa có hướng dẫn đo'),
-                        );
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Hướng dẫn đo',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          for (final key in [
-                            'title',
-                            'content',
-                            'tools',
-                            'posture',
-                            'placement',
-                            'steps',
-                            'tips',
-                          ])
-                            if ((guide[key] as String?)?.isNotEmpty == true)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 3,
-                                ),
-                                child: Text(
-                                  '${{'title': 'Tiêu đề', 'content': 'Mô tả', 'tools': 'Dụng cụ', 'posture': 'Tư thế', 'placement': 'Vị trí', 'steps': 'Cách đo', 'tips': 'Lưu ý'}[key]}: ${guide[key]}',
-                                ),
-                              ),
-                          _GuideImage(guide: guide, repo: repo),
-                        ],
-                      );
-                    },
-                  ),
-                  const Divider(),
-                  Text(
-                    'Lịch sử đo',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  for (final row in history)
-                    ListTile(
+                    itemBuilder: (context, row) => ListTile(
                       title: Text(
                         '${_value(row['value'], precision)} ${row['display_unit']}',
                       ),
@@ -551,6 +606,7 @@ class _MetricDetailPageState extends ConsumerState<MetricDetailPage> {
                         ],
                       ),
                     ),
+                  ),
                 ],
               );
             },
@@ -682,46 +738,186 @@ Future<void> _editValue(
   note.dispose();
 }
 
-class _MetricChart extends CustomPainter {
-  const _MetricChart(this.values);
-  final List<double> values;
+class _GuideDialog extends StatefulWidget {
+  const _GuideDialog({
+    required this.metric,
+    required this.guide,
+    required this.repo,
+  });
+  final Map<String, dynamic> metric;
+  final Map<String, dynamic> guide;
+  final BodyMeasurementRepository repo;
+
   @override
-  void paint(Canvas canvas, Size size) {
-    final axis = Paint()
-      ..color = const Color(0x338C63DA)
-      ..strokeWidth = 1;
-    canvas.drawLine(
-      Offset(0, size.height - 8),
-      Offset(size.width, size.height - 8),
-      axis,
-    );
-    if (values.isEmpty) return;
-    final min = values.reduce((a, b) => a < b ? a : b),
-        max = values.reduce((a, b) => a > b ? a : b);
-    final paint = Paint()
-      ..color = _purple
-      ..strokeWidth = 2.5
-      ..style = PaintingStyle.stroke;
-    final path = Path();
-    for (var i = 0; i < values.length; i++) {
-      final x = values.length == 1
-          ? size.width / 2
-          : i * size.width / (values.length - 1);
-      final y =
-          size.height -
-          16 -
-          (max == min ? 0.5 : (values[i] - min) / (max - min)) *
-              (size.height - 32);
-      if (i == 0)
-        path.moveTo(x, y);
-      else
-        path.lineTo(x, y);
-    }
-    canvas.drawPath(path, paint);
+  State<_GuideDialog> createState() => _GuideDialogState();
+}
+
+class _GuideDialogState extends State<_GuideDialog> {
+  late final TextEditingController steps;
+  late final TextEditingController tips;
+  final ScrollController scroll = ScrollController();
+  bool editing = false;
+  bool saving = false;
+  late String displayedSteps;
+  late String displayedTips;
+
+  @override
+  void initState() {
+    super.initState();
+    displayedSteps = widget.guide['steps'] as String? ?? '';
+    displayedTips = widget.guide['tips'] as String? ?? '';
+    steps = TextEditingController(text: displayedSteps);
+    tips = TextEditingController(text: displayedTips);
   }
 
   @override
-  bool shouldRepaint(covariant _MetricChart old) => old.values != values;
+  void dispose() {
+    steps.dispose();
+    tips.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    if (saving) return;
+    setState(() => saving = true);
+    try {
+      await widget.repo.updateGuideText(
+        metricId: widget.metric['id'] as String,
+        steps: steps.text,
+        tips: tips.text,
+      );
+      if (mounted)
+        setState(() {
+          displayedSteps = steps.text;
+          displayedTips = tips.text;
+          editing = false;
+        });
+      if (scroll.hasClients) scroll.jumpTo(0);
+    } catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Không lưu được hướng dẫn: $e')));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Row(
+      children: [
+        Text(
+          '${widget.metric['icon']}',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            '${widget.metric['name']}',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (!editing)
+          IconButton(
+            tooltip: 'Chỉnh sửa hướng dẫn',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => setState(() => editing = true),
+          ),
+      ],
+    ),
+    content: SizedBox(
+      width: 420,
+      child: SingleChildScrollView(
+        controller: scroll,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: editing
+              ? [
+                  TextField(
+                    controller: steps,
+                    maxLines: 5,
+                    minLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Cách đo',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: tips,
+                    maxLines: 5,
+                    minLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Lưu ý',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ]
+              : [
+                  Text(
+                    'Cách đo',
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: _purple),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    displayedSteps.isEmpty
+                        ? 'Chưa có nội dung'
+                        : displayedSteps,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Lưu ý',
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: _purple),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    displayedTips.isEmpty ? 'Chưa có nội dung' : displayedTips,
+                  ),
+                  for (final entry in const [
+                    ('content', 'Mô tả'),
+                    ('tools', 'Dụng cụ'),
+                    ('posture', 'Tư thế'),
+                    ('placement', 'Vị trí'),
+                  ])
+                    if ((widget.guide[entry.$1] as String?)?.isNotEmpty == true)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text('${entry.$2}: ${widget.guide[entry.$1]}'),
+                      ),
+                  _GuideImage(guide: widget.guide, repo: widget.repo),
+                ],
+        ),
+      ),
+    ),
+    actions: editing
+        ? [
+            TextButton(
+              onPressed: saving
+                  ? null
+                  : () => setState(() {
+                      steps.text = displayedSteps;
+                      tips.text = displayedTips;
+                      editing = false;
+                    }),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: saving ? null : save,
+              child: Text(saving ? 'Đang lưu...' : 'Lưu'),
+            ),
+          ]
+        : [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Đóng'),
+            ),
+          ],
+  );
 }
 
 class _GuideImage extends StatelessWidget {

@@ -6,13 +6,15 @@ import 'ingredient_catalog.dart';
 import 'recipe_catalog_v20.dart';
 import 'legacy_catalog_cleanup_v21.dart';
 import 'remove_dry_food_v22.dart';
+import 'body_metric_catalog_v23.dart';
+import 'body_metric_guides_v24.dart';
 
 class AppDatabase extends GeneratedDatabase {
   AppDatabase() : super(_openConnection());
   AppDatabase.forTesting(QueryExecutor executor) : super(executor);
 
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 24;
 
   static QueryExecutor _openConnection() {
     return driftDatabase(name: 'expense_manager_db');
@@ -239,6 +241,8 @@ class AppDatabase extends GeneratedDatabase {
       await upgradeRecipeCatalogV20(this);
       await cleanupLegacyCatalogV21(this);
       await removeDryFoodBranchV22(this);
+      await upgradeBodyMetricCatalogV23(this);
+      await upgradeBodyMetricGuidesV24(this);
     },
     onUpgrade: (Migrator m, int from, int to) async {
       if (from < 2) {
@@ -531,6 +535,8 @@ class AppDatabase extends GeneratedDatabase {
         await cleanupLegacyCatalogV21(this);
       }
       if (from < 22) await removeDryFoodBranchV22(this);
+      if (from < 23) await upgradeBodyMetricCatalogV23(this);
+      if (from < 24) await upgradeBodyMetricGuidesV24(this);
     },
   );
 }
