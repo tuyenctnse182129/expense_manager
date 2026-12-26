@@ -10,6 +10,7 @@ import '../../../../app/theme/app_text_styles.dart';
 import '../../../../core/utils/expense_category.dart';
 import '../../../budget/presentation/controllers/budget_controller.dart';
 import '../../../../data/repositories/budget_repository.dart';
+import '../../../../data/repositories/expense_category_repository.dart';
 
 class CategoryExpenseItem {
   final ExpenseCategory category;
@@ -76,6 +77,9 @@ class _ExpensePieChartState extends ConsumerState<ExpensePieChart>
 
   @override
   Widget build(BuildContext context) {
+    final categories =
+        ref.watch(expenseCategoriesProvider).valueOrNull ??
+        ExpenseCategory.values;
     final expensesAsync = ref.watch(cycleExpensesProvider(widget.cycleId));
     final currencyFormat = NumberFormat('#,###', 'vi_VN');
     final dateFormat = DateFormat('dd/MM/yyyy');
@@ -148,7 +152,7 @@ class _ExpensePieChartState extends ConsumerState<ExpensePieChart>
         final List<CategoryExpenseItem> categoryItems = [];
         for (var entry in categoryTotals.entries) {
           if (entry.value > 0) {
-            final cat = ExpenseCategory.values.firstWhere(
+            final cat = categories.firstWhere(
               (c) => c.key == entry.key,
               orElse: () => ExpenseCategory.values.last,
             );

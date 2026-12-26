@@ -6,6 +6,7 @@ class ExpenseCategory {
   final String emoji;
   final IconData icon;
   final Color color;
+  final bool isActive;
 
   const ExpenseCategory({
     required this.key,
@@ -13,7 +14,19 @@ class ExpenseCategory {
     required this.emoji,
     required this.icon,
     required this.color,
+    this.isActive = true,
   });
+
+  factory ExpenseCategory.fromRow(Map<String, dynamic> row) => ExpenseCategory(
+    key: row['key'] as String,
+    label: row['label'] as String,
+    emoji: row['emoji'] as String,
+    icon:
+        values.where((c) => c.key == row['key']).firstOrNull?.icon ??
+        Icons.receipt,
+    color: Color(row['color_value'] as int),
+    isActive: (row['is_active'] as int) == 1,
+  );
 
   static const List<ExpenseCategory> values = [
     ExpenseCategory(
@@ -154,4 +167,25 @@ class ExpenseCategory {
     );
     return match.color;
   }
+}
+
+class ExpenseCategoryAvatar extends StatelessWidget {
+  const ExpenseCategoryAvatar({
+    super.key,
+    required this.category,
+    this.size = 16,
+  });
+
+  final ExpenseCategory category;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(6),
+    decoration: BoxDecoration(
+      color: category.color.withValues(alpha: 0.2),
+      shape: BoxShape.circle,
+    ),
+    child: Text(category.emoji, style: TextStyle(fontSize: size)),
+  );
 }

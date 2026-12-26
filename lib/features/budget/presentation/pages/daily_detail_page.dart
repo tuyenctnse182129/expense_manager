@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../data/repositories/expense_category_repository.dart';
+
 import 'package:intl/intl.dart';
 
 import '../../../../app/theme/app_colors.dart';
@@ -9,6 +12,7 @@ import '../../../../core/utils/expense_category.dart';
 import '../controllers/budget_controller.dart';
 import '../../../../data/repositories/budget_repository.dart';
 import '../../../expense/presentation/widgets/add_expense_bottom_sheet.dart';
+import '../../../expense/presentation/widgets/expense_category_picker.dart';
 import '../widgets/close_day_dialog.dart';
 
 class DailyDetailPage extends ConsumerWidget {
@@ -23,6 +27,9 @@ class DailyDetailPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final categories =
+        ref.watch(expenseCategoriesProvider).valueOrNull ??
+        ExpenseCategory.values;
     final currencyFormat = NumberFormat('#,###', 'vi_VN');
     final dateFormat = DateFormat('dd/MM/yyyy');
     final dateTimeFormat = DateFormat('dd/MM/yyyy • HH:mm');
@@ -333,8 +340,12 @@ class DailyDetailPage extends ConsumerWidget {
                   itemCount: dayExpenses.length,
                   itemBuilder: (context, index) {
                     final expense = dayExpenses[index];
-                    final emoji = ExpenseCategory.getEmoji(expense.categoryKey);
-                    final color = ExpenseCategory.getColor(expense.categoryKey);
+                    final category = categories.firstWhere(
+                      (cat) => cat.key == expense.categoryKey,
+                      orElse: () => ExpenseCategory.values.last,
+                    );
+                    final emoji = category.emoji;
+                    final color = category.color;
 
                     return InkWell(
                       onTap: () {
@@ -603,10 +614,15 @@ class DailyDetailPage extends ConsumerWidget {
     int cycleId,
   ) {
     final amountController = TextEditingController(
-      text: expense.amount.toString(),
+      text: CurrencyInputFormatter.format(expense.amount),
     );
     final noteController = TextEditingController(text: expense.note ?? '');
     String categoryKey = expense.categoryKey;
+    final categories =
+        (ref.read(expenseCategoriesProvider).valueOrNull ??
+                ExpenseCategory.values)
+            .where((cat) => cat.isActive || cat.key == categoryKey)
+            .toList();
 
     showDialog(
       context: context,
@@ -617,23 +633,56 @@ class DailyDetailPage extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                DropdownButtonFormField<String>(
-                  initialValue: categoryKey,
-                  items: ExpenseCategory.values.map((cat) {
-                    return DropdownMenuItem(
-                      value: cat.key,
-                      child: Row(
-                        children: [
-                          Text(cat.emoji),
-                          const SizedBox(width: 8),
-                          Text(cat.label),
-                        ],
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    if (val != null) setStateModal(() => categoryKey = val);
-                  },
+                InkWell(
+                  onTap: categories.isEmpty
+                      ? null
+                      : () async {
+                          final selected = await showExpenseCategoryPicker(
+                            context: context,
+                            categories: categories,
+                            selectedKey: categoryKey,
+                            maxHeightFactor: 0.8,
+                          );
+                          if (selected != null && context.mounted) {
+                            setStateModal(() => categoryKey = selected.key);
+                          }
+                        },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: AppColors.divider),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        if (categories.isNotEmpty)
+                          ExpenseCategoryAvatar(
+                            category: categories.firstWhere(
+                              (cat) => cat.key == categoryKey,
+                              orElse: () => categories.first,
+                            ),
+                          ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            categories.isEmpty
+                                ? 'Chưa có danh mục chi tiêu'
+                                : categories
+                                      .firstWhere(
+                                        (cat) => cat.key == categoryKey,
+                                        orElse: () => categories.first,
+                                      )
+                                      .label,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const Icon(Icons.arrow_drop_down),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 TextField(

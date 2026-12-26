@@ -55,6 +55,7 @@ class JsonFullBackupService {
         decoded['format'] != 'momoji-full-json' ||
         decoded['formatVersion'] != 1 ||
         (decoded['schemaVersion'] != db.schemaVersion &&
+            decoded['schemaVersion'] != 25 &&
             decoded['schemaVersion'] != 24) ||
         decoded['main'] is! Map ||
         decoded['notebook'] is! Map ||

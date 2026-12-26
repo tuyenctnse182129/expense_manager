@@ -960,7 +960,7 @@ class _NotePageState extends ConsumerState<NotePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Tiền vào',
+                          'Thu vào',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
@@ -972,7 +972,7 @@ class _NotePageState extends ConsumerState<NotePage> {
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
                             child: Text(
-                              'Chưa có khoản tiền vào.',
+                              'Chưa có khoản thu vào.',
                               style: AppTextStyles.bodyMedium,
                             ),
                           )
@@ -1008,7 +1008,7 @@ class _NotePageState extends ConsumerState<NotePage> {
                           ),
                         const SizedBox(height: 16),
                         const Text(
-                          'Tiền ra',
+                          'Chi ra',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
@@ -1020,7 +1020,7 @@ class _NotePageState extends ConsumerState<NotePage> {
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
                             child: Text(
-                              'Chưa có khoản tiền ra.',
+                              'Chưa có khoản chi ra.',
                               style: AppTextStyles.bodyMedium,
                             ),
                           )
@@ -1692,8 +1692,8 @@ class _NotePageState extends ConsumerState<NotePage> {
                 DropdownButtonFormField<String>(
                   initialValue: type,
                   items: const [
-                    DropdownMenuItem(value: 'income', child: Text('Tiền vào')),
-                    DropdownMenuItem(value: 'expense', child: Text('Tiền ra')),
+                    DropdownMenuItem(value: 'income', child: Text('Thu vào')),
+                    DropdownMenuItem(value: 'expense', child: Text('Chi ra')),
                   ],
                   onChanged: (val) {
                     setStateModal(() {
@@ -1795,8 +1795,8 @@ class _NotePageState extends ConsumerState<NotePage> {
                 DropdownButtonFormField<String>(
                   initialValue: type,
                   items: const [
-                    DropdownMenuItem(value: 'income', child: Text('Tiền vào')),
-                    DropdownMenuItem(value: 'expense', child: Text('Tiền ra')),
+                    DropdownMenuItem(value: 'income', child: Text('Thu vào')),
+                    DropdownMenuItem(value: 'expense', child: Text('Chi ra')),
                   ],
                   onChanged: (val) {
                     setStateModal(() {

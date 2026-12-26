@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../data/repositories/expense_category_repository.dart';
+
 import 'package:intl/intl.dart';
 
 import '../../../../app/theme/app_colors.dart';
@@ -33,6 +36,9 @@ class HomePage extends ConsumerStatefulWidget {
 class _HomePageState extends ConsumerState<HomePage> {
   @override
   Widget build(BuildContext context) {
+    final categories =
+        ref.watch(expenseCategoriesProvider).valueOrNull ??
+        ExpenseCategory.values;
     final activeCycleAsync = ref.watch(currentOrSelectedBudgetCycleProvider);
     final currencyFormat = NumberFormat('#,###', 'vi_VN');
     final dateFormat = DateFormat('dd/MM/yyyy');
@@ -177,7 +183,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                                     builder: (context) {
                                       final budgetController =
                                           TextEditingController(
-                                            text: cycle.totalBudget.toString(),
+                                            text: CurrencyInputFormatter.format(
+                                              cycle.totalBudget,
+                                            ),
                                           );
                                       return StatefulBuilder(
                                         builder: (context, setDialogState) => AlertDialog(
@@ -574,12 +582,12 @@ class _HomePageState extends ConsumerState<HomePage> {
                           itemCount: displayExpenses.length,
                           itemBuilder: (context, index) {
                             final expense = displayExpenses[index];
-                            final emoji = ExpenseCategory.getEmoji(
-                              expense.categoryKey,
+                            final category = categories.firstWhere(
+                              (cat) => cat.key == expense.categoryKey,
+                              orElse: () => ExpenseCategory.values.last,
                             );
-                            final color = ExpenseCategory.getColor(
-                              expense.categoryKey,
-                            );
+                            final emoji = category.emoji;
+                            final color = category.color;
 
                             return Container(
                               margin: const EdgeInsets.only(bottom: 12),

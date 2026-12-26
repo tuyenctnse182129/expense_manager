@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../data/repositories/expense_category_repository.dart';
+
 import 'package:intl/intl.dart';
 
 import '../../../../app/theme/app_colors.dart';
@@ -536,6 +539,9 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final categories =
+        ref.watch(expenseCategoriesProvider).valueOrNull ??
+        ExpenseCategory.values;
     final cycleAsync = ref.watch(currentOrSelectedBudgetCycleProvider);
     final dateFormat = DateFormat('dd/MM/yyyy • HH:mm');
 
@@ -619,11 +625,13 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                             itemBuilder: (context, index) {
                               final item = filtered[index];
                               final isExpense = item.type == 'expense';
-                              final emoji = isExpense
-                                  ? ExpenseCategory.getEmoji(item.categoryKey)
-                                  : '⚙️';
+                              final category = categories.firstWhere(
+                                (cat) => cat.key == item.categoryKey,
+                                orElse: () => ExpenseCategory.values.last,
+                              );
+                              final emoji = isExpense ? category.emoji : '⚙️';
                               final color = isExpense
-                                  ? ExpenseCategory.getColor(item.categoryKey)
+                                  ? category.color
                                   : AppColors.positive;
 
                               return InkWell(

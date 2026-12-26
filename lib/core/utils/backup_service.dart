@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../database/app_database.dart';
+import 'expense_category.dart';
 
 class BackupService {
   final AppDatabase _db;
@@ -16,6 +17,9 @@ class BackupService {
     final cycles = await _db.customSelect('SELECT * FROM budget_cycles').get();
     final daily = await _db.customSelect('SELECT * FROM daily_budgets').get();
     final expenses = await _db.customSelect('SELECT * FROM expenses').get();
+    final expenseCategories = await _db
+        .customSelect('SELECT * FROM expense_categories')
+        .get();
     final adjustments = await _db
         .customSelect('SELECT * FROM adjustment_transactions')
         .get();
@@ -91,13 +95,14 @@ class BackupService {
     }
 
     final data = {
-      "backupVersion": 5,
+      "backupVersion": 6,
       "appVersion": "1.2.0",
       "exportedAt": DateTime.now().toIso8601String(),
       "data": {
         "budget_cycles": cycles.map((r) => r.data).toList(),
         "daily_budgets": daily.map((r) => r.data).toList(),
         "expenses": expenses.map((r) => r.data).toList(),
+        "expense_categories": expenseCategories.map((r) => r.data).toList(),
         "adjustment_transactions": adjustments.map((r) => r.data).toList(),
         "shopping_todos": shoppingTodos.map((r) => r.data).toList(),
         "task_todos": taskTodos.map((r) => r.data).toList(),
@@ -190,6 +195,9 @@ class BackupService {
               !data.containsKey('book_series'))) {
         return false;
       }
+      if ((decoded['backupVersion'] as int? ?? 0) >= 6 &&
+          !data.containsKey('expense_categories'))
+        return false;
       for (final entry in data.entries) {
         if (entry.key == 'book_cover_images') continue;
         if (entry.value is! List ||
@@ -299,6 +307,7 @@ class BackupService {
           'task_todos',
           'shopping_todos',
           'expenses',
+          'expense_categories',
           'adjustment_transactions',
           'daily_budgets',
           'budget_cycles',
@@ -306,6 +315,35 @@ class BackupService {
           if (data.containsKey(table)) {
             await _db.customStatement('DELETE FROM $table');
           }
+        }
+        final restoredCategories = data['expense_categories'] as List?;
+        if (restoredCategories == null) {
+          await _db.customStatement('DELETE FROM expense_categories');
+        }
+        for (final row
+            in restoredCategories?.cast<Map>() ??
+                ExpenseCategory.values.map(
+                  (c) => <String, dynamic>{
+                    'key': c.key,
+                    'label': c.label,
+                    'emoji': c.emoji,
+                    'icon_code': c.icon.codePoint,
+                    'color_value': c.color.toARGB32(),
+                    'is_active': 1,
+                  },
+                )) {
+          final categoryRow = Map<String, dynamic>.from(row! as Map);
+          await _db.customInsert(
+            'INSERT INTO expense_categories (key, label, emoji, icon_code, color_value, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+            variables: [
+              Variable.withString(categoryRow['key'] as String),
+              Variable.withString(categoryRow['label'] as String),
+              Variable.withString(categoryRow['emoji'] as String),
+              Variable.withInt(categoryRow['icon_code'] as int),
+              Variable.withInt(categoryRow['color_value'] as int),
+              Variable.withInt(categoryRow['is_active'] as int),
+            ],
+          );
         }
 
         // Restore budget_cycles

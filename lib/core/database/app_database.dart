@@ -9,13 +9,14 @@ import 'remove_dry_food_v22.dart';
 import 'body_metric_catalog_v23.dart';
 import 'body_metric_guides_v24.dart';
 import '../../features/book/domain/models/country_data.dart';
+import '../utils/expense_category.dart';
 
 class AppDatabase extends GeneratedDatabase {
   AppDatabase() : super(_openConnection());
   AppDatabase.forTesting(QueryExecutor executor) : super(executor);
 
   @override
-  int get schemaVersion => 25;
+  int get schemaVersion => 26;
 
   static QueryExecutor _openConnection() {
     return driftDatabase(name: 'expense_manager_db');
@@ -72,6 +73,7 @@ class AppDatabase extends GeneratedDatabase {
           FOREIGN KEY (daily_budget_id) REFERENCES daily_budgets (id) ON DELETE CASCADE
         );
       ''');
+      await _createExpenseCategories(this);
 
       await customStatement('''
         CREATE TABLE adjustment_transactions (
@@ -540,8 +542,36 @@ class AppDatabase extends GeneratedDatabase {
       if (from < 23) await upgradeBodyMetricCatalogV23(this);
       if (from < 24) await upgradeBodyMetricGuidesV24(this);
       if (from < 25) await _upgradeBookCatalogV25(this);
+      if (from < 26) await _createExpenseCategories(this);
     },
   );
+}
+
+Future<void> _createExpenseCategories(AppDatabase db) async {
+  await db.customStatement('''
+    CREATE TABLE IF NOT EXISTS expense_categories (
+      key TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      emoji TEXT NOT NULL,
+      icon_code INTEGER NOT NULL,
+      color_value INTEGER NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1
+    )
+  ''');
+  for (final category in ExpenseCategory.values) {
+    await db.customInsert(
+      'INSERT OR IGNORE INTO expense_categories '
+      '(key, label, emoji, icon_code, color_value, is_active) '
+      'VALUES (?, ?, ?, ?, ?, 1)',
+      variables: [
+        Variable.withString(category.key),
+        Variable.withString(category.label),
+        Variable.withString(category.emoji),
+        Variable.withInt(category.icon.codePoint),
+        Variable.withInt(category.color.toARGB32()),
+      ],
+    );
+  }
 }
 
 Future<void> _upgradeBookCatalogV25(

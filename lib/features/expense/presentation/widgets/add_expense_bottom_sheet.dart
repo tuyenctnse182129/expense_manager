@@ -8,6 +8,8 @@ import '../../../../core/utils/currency_input_formatter.dart';
 import '../../../../core/utils/expense_category.dart';
 import '../../../budget/presentation/controllers/budget_controller.dart';
 import '../../../../data/repositories/budget_repository.dart';
+import '../../../../data/repositories/expense_category_repository.dart';
+import 'expense_category_picker.dart';
 
 class AddExpenseBottomSheet extends ConsumerStatefulWidget {
   final int cycleId;
@@ -59,8 +61,40 @@ class _AddExpenseBottomSheetState extends ConsumerState<AddExpenseBottomSheet> {
     }
   }
 
+  Future<void> _selectCategory(List<ExpenseCategory> categories) async {
+    final selected = await showExpenseCategoryPicker(
+      context: context,
+      categories: categories,
+      selectedKey: _selectedCategoryKey,
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      _selectedCategoryKey = selected.key;
+      _noteController.text = selected.label;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final categories =
+        (ref.watch(expenseCategoriesProvider).valueOrNull ??
+                ExpenseCategory.values)
+            .where((category) => category.isActive)
+            .toList();
+    if (categories.isNotEmpty &&
+        _noteController.text ==
+            ExpenseCategory.getLabel(_selectedCategoryKey)) {
+      _noteController.text = categories
+          .firstWhere(
+            (category) => category.key == _selectedCategoryKey,
+            orElse: () => categories.first,
+          )
+          .label;
+    }
+    if (categories.isNotEmpty &&
+        !categories.any((category) => category.key == _selectedCategoryKey)) {
+      _selectedCategoryKey = categories.first.key;
+    }
     return Container(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -82,7 +116,12 @@ class _AddExpenseBottomSheetState extends ConsumerState<AddExpenseBottomSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Thêm chi tiêu', style: AppTextStyles.titleLarge),
+                  const Expanded(
+                    child: Text(
+                      'Thêm chi tiêu',
+                      style: AppTextStyles.titleLarge,
+                    ),
+                  ),
                   IconButton(
                     icon: const Icon(Icons.close),
                     onPressed: () => Navigator.pop(context),
@@ -119,51 +158,50 @@ class _AddExpenseBottomSheetState extends ConsumerState<AddExpenseBottomSheet> {
                     : null,
               ),
               const SizedBox(height: 16),
-              // Category Suggestions Dropdown with emojis
-              DropdownButtonFormField<String>(
-                initialValue: _selectedCategoryKey,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: AppColors.background,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide.none,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 20,
+              InkWell(
+                onTap: categories.isEmpty
+                    ? null
+                    : () => _selectCategory(categories),
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
                     vertical: 12,
                   ),
-                ),
-                items: ExpenseCategory.values.map((cat) {
-                  return DropdownMenuItem(
-                    value: cat.key,
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: cat.color.withValues(alpha: 0.2),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Text(
-                            cat.emoji,
-                            style: const TextStyle(fontSize: 16),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      if (categories.isNotEmpty)
+                        ExpenseCategoryAvatar(
+                          category: categories.firstWhere(
+                            (category) => category.key == _selectedCategoryKey,
+                            orElse: () => categories.first,
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Text(cat.label, style: AppTextStyles.bodyLarge),
-                      ],
-                    ),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() {
-                      _selectedCategoryKey = val;
-                      _noteController.text = ExpenseCategory.getLabel(val);
-                    });
-                  }
-                },
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          categories.isEmpty
+                              ? 'Chưa có danh mục chi tiêu'
+                              : categories
+                                    .firstWhere(
+                                      (category) =>
+                                          category.key == _selectedCategoryKey,
+                                      orElse: () => categories.first,
+                                    )
+                                    .label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodyLarge,
+                        ),
+                      ),
+                      const Icon(Icons.arrow_drop_down),
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: 16),
               // Note Input
@@ -200,13 +238,21 @@ class _AddExpenseBottomSheetState extends ConsumerState<AddExpenseBottomSheet> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Ngày chi tiêu',
-                        style: AppTextStyles.bodyMedium,
+                      const Expanded(
+                        child: Text(
+                          'Ngày chi tiêu',
+                          style: AppTextStyles.bodyMedium,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      Text(
-                        DateFormat('dd/MM/yyyy').format(_selectedDate),
-                        style: AppTextStyles.titleMedium,
+                      Flexible(
+                        child: Text(
+                          DateFormat('dd/MM/yyyy').format(_selectedDate),
+                          style: AppTextStyles.titleMedium,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ],
                   ),

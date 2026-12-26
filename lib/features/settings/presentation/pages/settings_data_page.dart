@@ -17,6 +17,8 @@ import '../../../../data/repositories/budget_repository.dart';
 import '../../../budget/presentation/controllers/budget_controller.dart';
 import '../../../event/presentation/controllers/event_controller.dart';
 import '../../../book/presentation/controllers/book_controller.dart';
+import '../../../../data/repositories/expense_category_repository.dart';
+import 'expense_category_management_page.dart';
 
 class SettingsDataPage extends ConsumerWidget {
   const SettingsDataPage({super.key});
@@ -28,6 +30,38 @@ class SettingsDataPage extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          const Padding(
+            padding: EdgeInsets.only(left: 8, bottom: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Danh mục', style: AppTextStyles.titleMedium),
+            ),
+          ),
+          Material(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(20),
+            child: ListTile(
+              leading: const Icon(
+                Icons.category_outlined,
+                color: AppColors.primary,
+              ),
+              title: const Text('Chi tiêu', style: AppTextStyles.bodyLarge),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const ExpenseCategoryManagementPage(),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Padding(
+            padding: EdgeInsets.only(left: 8, bottom: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Dữ liệu', style: AppTextStyles.titleMedium),
+            ),
+          ),
           Material(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(20),
@@ -231,6 +265,7 @@ class SettingsDataPage extends ConsumerWidget {
                         ref.invalidate(readingBooksProvider);
                         ref.invalidate(toReadBooksProvider);
                         ref.invalidate(completedBooksProvider);
+                        ref.invalidate(expenseCategoriesProvider);
                       }
 
                       if (context.mounted) {

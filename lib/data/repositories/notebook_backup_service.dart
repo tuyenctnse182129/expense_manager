@@ -234,6 +234,7 @@ class NotebookBackupService {
         manifest['formatVersion'] != formatVersion)
       throw const FormatException('Phiên bản backup không được hỗ trợ');
     if (manifest['schemaVersion'] != db.schemaVersion &&
+        manifest['schemaVersion'] != 25 &&
         manifest['schemaVersion'] != 24 &&
         manifest['schemaVersion'] != 23 &&
         manifest['schemaVersion'] != 21 &&
